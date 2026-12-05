@@ -1,0 +1,2073 @@
+/**
+ * elementor-widget.css
+ * Tujuan     : Styling widget form RSVP dan feedkit frontend
+ * Diload di  : frontend | elementor editor
+ * @since 1.0.0
+ * @updated v1.3.2 — Menambahkan class .rsvpkit-screen-reader-text untuk opsi sembunyikan label yang ramah aksesibilitas
+ */
+
+/* ==========================================================================
+   CRITICAL: Ultra-high specificity rules to override ANY theme/Elementor CSS
+   These ensure form fields display correctly regardless of the active theme
+   ========================================================================== */
+.rsvpkit-form .rsvpkit-field-group .rsvpkit-select,
+.rsvpkit-form .rsvpkit-field-group .rsvpkit-input,
+.rsvpkit-form select.rsvpkit-select,
+.rsvpkit-form input.rsvpkit-input,
+.elementor-widget-rsvpkit .rsvpkit-select,
+.elementor-widget-rsvpkit .rsvpkit-input,
+body .rsvpkit-form-element .rsvpkit-select,
+body .rsvpkit-form-element .rsvpkit-input {
+    height: auto !important;
+    min-height: 44px !important;
+    max-height: none !important;
+    padding: 12px 15px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #333333;
+    background-color: #ffffff;
+    border: 2px solid #e1e5e9;
+    border-radius: 6px;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    clip: auto !important;
+    clip-path: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    position: relative !important;
+    z-index: 1 !important;
+}
+
+/* Ensure select dropdown arrow is visible */
+body .rsvpkit-form-element .rsvpkit-select,
+.rsvpkit-form select.rsvpkit-select {
+    padding-right: 40px !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important;
+    background-position: right 12px center !important;
+    background-repeat: no-repeat !important;
+    background-size: 16px !important;
+}
+
+/* ==========================================================================
+   END Critical Override Rules
+   ========================================================================== */
+
+.rsvpkit-widget {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0 auto;
+}
+
+.rsvpkit-form {
+    background: #ffffff;
+    padding: 30px;
+    border-radius: 8px;
+    box-shadow: none;
+    border: 1px solid #e1e5e9;
+    /* Prevent OS dark mode auto-theming of form controls */
+    color-scheme: light;
+}
+
+.rsvpkit-form-title {
+    margin: 0 0 15px 0;
+    font-size: 24px;
+    font-weight: 600;
+    color: #333333;
+    text-align: center;
+}
+
+.rsvpkit-form-description {
+    margin: 0 0 25px 0;
+    color: #666666;
+    text-align: center;
+    line-height: 1.6;
+}
+
+/* ----------------------------- */
+/* Stats Grid Styles             */
+/* ----------------------------- */
+
+.rsvpkit-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 12px;
+    margin-bottom: 30px;
+}
+
+/* Utility: Hide elements via toggles */
+.rsvpkit-hidden {
+    display: none !important;
+}
+
+/* Screen reader only utility class for accessible show/hide label */
+.rsvpkit-screen-reader-text {
+    border: 0 !important;
+    clip: rect(1px, 1px, 1px, 1px) !important;
+    clip-path: inset(50%) !important;
+    height: 1px !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    position: absolute !important;
+    width: 1px !important;
+    word-wrap: normal !important;
+}
+
+.rsvpkit-stat-card {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    align-items: start;
+    justify-items: start;
+    gap: 16px;
+    padding: 28px;
+    border: 1px solid #f1f5f9;
+    border-radius: 16px;
+    background: #ffffff;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rsvpkit-stat-card:hover {
+    transform: translateY(-4px);
+    border-color: #e5e7eb;
+}
+
+.rsvpkit-stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--card-accent-color, #3b82f6);
+    border-radius: 16px 16px 0 0;
+}
+
+.rsvpkit-stat-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--card-accent-color, #3b82f6);
+    color: #ffffff;
+    font-size: 20px;
+    line-height: 1;
+    margin-bottom: 8px;
+    grid-row: 1 / span 2;
+    /* Reset theme interference */
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+/* Stat icon SVG styling */
+.rsvpkit-stat-icon svg {
+    width: 20px !important;
+    height: 20px !important;
+    stroke: currentColor !important;
+    fill: none !important;
+    stroke-width: 2 !important;
+    /* Reset theme interference */
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    -webkit-box-shadow: none !important;
+    filter: none !important;
+    background: transparent !important;
+    display: block !important;
+}
+
+/* Align with dashboard: wrap number + label */
+.rsvpkit-stat-content {
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rsvpkit-stat-number {
+    font-weight: 700;
+    font-size: 2.5rem;
+    color: #1e293b;
+    line-height: 1;
+    margin: 0;
+    grid-column: 2;
+}
+
+.rsvpkit-stat-label {
+    margin-top: 6px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    text-align: left;
+    margin: 0;
+    grid-column: 2;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    max-width: 100%;
+}
+
+/* State accents (can be overridden by Elementor style controls later) */
+.rsvpkit-stat-card.total {
+    --card-accent-color: #3b82f6;
+}
+
+.rsvpkit-stat-card.attending {
+    --card-accent-color: #10b981;
+}
+
+.rsvpkit-stat-card.not-attending {
+    --card-accent-color: #ef4444;
+}
+
+.rsvpkit-stat-card.guests {
+    --card-accent-color: #8b5cf6;
+}
+
+/* Stats Grid Mode 2 — Vertical/Stacked Layout */
+.rsvpkit-stats-grid.layout-vertical .rsvpkit-stat-card {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+}
+
+/* Ensure hidden cards stay hidden in vertical layout */
+.rsvpkit-stats-grid.layout-vertical .rsvpkit-stat-card.rsvpkit-hidden {
+    display: none !important;
+}
+
+.rsvpkit-stats-grid.layout-vertical .rsvpkit-stat-icon {
+    grid-row: unset !important;
+    grid-column: unset !important;
+    margin-bottom: 12px !important;
+}
+
+.rsvpkit-stats-grid.layout-vertical .rsvpkit-stat-content {
+    grid-column: unset !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+}
+
+.rsvpkit-stats-grid.layout-vertical .rsvpkit-stat-number {
+    grid-column: unset !important;
+    text-align: center !important;
+}
+
+.rsvpkit-stats-grid.layout-vertical .rsvpkit-stat-label {
+    grid-column: unset !important;
+    text-align: center !important;
+}
+
+/* Stats Grid Icons Hidden Mode */
+.rsvpkit-stats-grid.icons-hidden .rsvpkit-stat-icon {
+    display: none !important;
+}
+
+.rsvpkit-stats-grid.icons-hidden .rsvpkit-stat-card {
+    grid-template-columns: 1fr !important;
+}
+
+/* Ensure hidden cards stay hidden in icons-hidden mode */
+.rsvpkit-stats-grid.icons-hidden .rsvpkit-stat-card.rsvpkit-hidden {
+    display: none !important;
+}
+
+.rsvpkit-stats-grid.icons-hidden .rsvpkit-stat-content {
+    grid-column: 1 !important;
+}
+
+.rsvpkit-stats-grid.icons-hidden .rsvpkit-stat-number {
+    grid-column: 1 !important;
+}
+
+.rsvpkit-stats-grid.icons-hidden .rsvpkit-stat-label {
+    grid-column: 1 !important;
+}
+
+.rsvpkit-field-group {
+    margin-bottom: 20px;
+}
+
+.rsvpkit-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-weight: 500;
+    color: #333333;
+    font-size: 14px;
+}
+
+.rsvpkit-label .required {
+    color: #e74c3c;
+    margin-left: 2px;
+}
+
+.rsvpkit-input,
+.rsvpkit-select,
+.rsvpkit-textarea {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e1e5e9;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #333333;
+    background-color: #ffffff;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    box-sizing: border-box !important;
+    /* Critical fix for theme/Elementor overrides that cause text clipping */
+    height: auto !important;
+    min-height: 44px;
+    max-height: none;
+    overflow: visible;
+    clip: auto;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rsvpkit-input:focus,
+.rsvpkit-select:focus,
+.rsvpkit-textarea:focus {
+    outline: none !important;
+    border-color: #3498db;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+}
+
+/* Readonly field styling */
+.rsvpkit-input.readonly,
+.rsvpkit-input[readonly] {
+    background-color: #f8f9fa !important;
+    border-color: #dee2e6 !important;
+    color: #6c757d !important;
+    cursor: not-allowed !important;
+}
+
+.rsvpkit-input.readonly:focus,
+.rsvpkit-input[readonly]:focus {
+    border-color: #dee2e6 !important;
+    box-shadow: none !important;
+}
+
+/* Disabled form styling */
+.rsvpkit-form-element.form-disabled {
+    position: relative !important;
+}
+
+.rsvpkit-input[disabled],
+.rsvpkit-select[disabled],
+.rsvpkit-textarea[disabled],
+.rsvpkit-submit-btn[disabled] {
+    background-color: #f8f9fa !important;
+    border-color: #dee2e6 !important;
+    color: #6c757d !important;
+    cursor: not-allowed !important;
+    opacity: 0.6 !important;
+}
+
+.rsvpkit-submit-btn[disabled] {
+    background-color: #6c757d !important;
+}
+
+.rsvpkit-submit-btn[disabled]:hover {
+    background-color: #6c757d !important;
+    transform: none !important;
+}
+
+.rsvpkit-input::placeholder,
+.rsvpkit-textarea::placeholder {
+    color: #999999 !important;
+}
+
+.rsvpkit-select {
+    cursor: pointer !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important;
+    background-position: right 12px center !important;
+    background-repeat: no-repeat !important;
+    background-size: 16px !important;
+    padding-right: 40px !important;
+    appearance: none !important;
+}
+
+.rsvpkit-textarea {
+    resize: vertical !important;
+    min-height: 100px !important;
+    white-space: pre-wrap !important;
+    word-wrap: break-word !important;
+    overflow-wrap: break-word !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    text-overflow: clip !important;
+}
+
+.rsvpkit-submit-btn {
+    display: inline-block;
+    width: auto;
+    padding: 15px 30px;
+    background-color: #3498db;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.3s ease, transform 0.2s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.rsvpkit-submit-btn:hover {
+    background-color: #2980b9;
+    transform: translateY(-1px);
+}
+
+.rsvpkit-submit-btn:active {
+    transform: translateY(0);
+}
+
+.rsvpkit-submit-btn:disabled {
+    background-color: #bdc3c7;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.rsvpkit-submit-btn .rsvpkit-btn-loading {
+    display: none;
+}
+
+.rsvpkit-submit-btn.loading .rsvpkit-btn-text {
+    display: none;
+}
+
+.rsvpkit-submit-btn.loading .rsvpkit-btn-loading {
+    display: inline;
+}
+
+/* Button Sizes */
+.rsvpkit-btn-xs {
+    padding: 8px 16px;
+    font-size: 12px;
+}
+
+.rsvpkit-btn-sm {
+    padding: 10px 20px;
+    font-size: 14px;
+}
+
+.rsvpkit-btn-md {
+    padding: 12px 24px;
+    font-size: 16px;
+}
+
+.rsvpkit-btn-lg {
+    padding: 15px 30px;
+    font-size: 18px;
+}
+
+.rsvpkit-btn-xl {
+    padding: 18px 36px;
+    font-size: 20px;
+}
+
+/* Messages */
+.rsvpkit-messages {
+    margin-top: 20px;
+}
+
+.rsvpkit-message {
+    padding: 12px 15px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.rsvpkit-message.success {
+    background-color: #d4edda;
+    color: #155724;
+    border: 1px solid #c3e6cb;
+}
+
+.rsvpkit-message.error {
+    background-color: #f8d7da;
+    color: #721c24;
+    border: 1px solid #f5c6cb;
+}
+
+.rsvpkit-message.info {
+    background-color: #d1ecf1;
+    color: #0c5460;
+    border: 1px solid #bee5eb;
+}
+
+/* Guest Count Field - Hidden by default */
+.rsvpkit-guest-count-field {
+    display: none;
+}
+
+.rsvpkit-guest-count-field.show {
+    display: block;
+}
+
+/* Loading Animation */
+@keyframes rsvpkit-spin {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+.rsvpkit-loading-spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    border-top-color: transparent;
+    animation: rsvpkit-spin 1s linear infinite;
+    margin-right: 8px;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .rsvpkit-form {
+        padding: 20px;
+        margin: 0 10px;
+    }
+
+    .rsvpkit-form-title {
+        font-size: 20px;
+    }
+
+    .rsvpkit-input,
+    .rsvpkit-select,
+    .rsvpkit-textarea {
+        padding: 10px 12px;
+    }
+
+    .rsvpkit-submit-btn {
+        padding: 12px 24px;
+        font-size: 14px;
+    }
+
+    .rsvpkit-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 15px;
+    }
+
+    .rsvpkit-stat-card {
+        padding: 20px 15px;
+    }
+
+    .rsvpkit-stat-number {
+        font-size: 24px;
+    }
+}
+
+@media (max-width: 480px) {
+    .rsvpkit-form {
+        padding: 15px;
+        margin: 0 5px;
+    }
+
+    .rsvpkit-form-title {
+        font-size: 18px;
+    }
+
+    .rsvpkit-input,
+    .rsvpkit-select,
+    .rsvpkit-textarea {
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+
+    .rsvpkit-submit-btn {
+        padding: 10px 20px;
+        font-size: 13px;
+    }
+
+    /* Keep 2 columns for compact mobile layout */
+    .rsvpkit-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 15px;
+    }
+
+    .rsvpkit-stat-card {
+        padding: 20px 15px;
+    }
+
+    .rsvpkit-stat-number {
+        font-size: 24px;
+    }
+}
+
+/* Dark Mode Support (opt-in via .rsvpkit-enable-dark) */
+@media (prefers-color-scheme: dark) {
+    .rsvpkit-enable-dark .rsvpkit-form {
+        background: #2c3e50;
+        border-color: #34495e;
+        color: #ecf0f1;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-form-title,
+    .rsvpkit-enable-dark .rsvpkit-label {
+        color: #ecf0f1;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-form-description {
+        color: #bdc3c7;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-input,
+    .rsvpkit-enable-dark .rsvpkit-select,
+    .rsvpkit-enable-dark .rsvpkit-textarea {
+        background-color: #34495e;
+        border-color: #4a5f7a;
+        color: #ecf0f1;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-input::placeholder,
+    .rsvpkit-enable-dark .rsvpkit-textarea::placeholder {
+        color: #95a5a6;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-input:focus,
+    .rsvpkit-enable-dark .rsvpkit-select:focus,
+    .rsvpkit-enable-dark .rsvpkit-textarea:focus {
+        border-color: #3498db;
+        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    }
+}
+
+/* Print Styles */
+@media print {
+    .rsvpkit-submit-btn {
+        display: none;
+    }
+
+    .rsvpkit-form {
+        box-shadow: none;
+        border: 1px solid #000;
+    }
+}
+
+/* Cross-Page RSVP Notice */
+.rsvpkit-cross-page-notice {
+    background: linear-gradient(135deg, #e7f3ff 0%, #f0f8ff 100%);
+    border: 1px solid #b3d9ff;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 4px rgba(0, 115, 170, 0.1);
+}
+
+.rsvpkit-notice-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.rsvpkit-notice-icon {
+    font-size: 20px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.rsvpkit-notice-text {
+    flex: 1;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #0073aa;
+}
+
+.rsvpkit-notice-text strong {
+    color: #005a87;
+    font-weight: 600;
+}
+
+/* ----------------------------- */
+/* Response Feed Styles          */
+/* ----------------------------- */
+
+.rsvpkit-response-feed {
+    margin-top: 16px;
+}
+
+.rsvpkit-feed-list {
+    display: block;
+}
+
+/* Scrollable Feed Container */
+.rsvpkit-feed-list.scrollable {
+    overflow-y: auto;
+    scroll-behavior: smooth;
+    position: relative;
+    /* Default CSS variables for scrollbar - can be overridden by Elementor inline styles */
+    --rsvpkit-scrollbar-thumb: #cbd5e1;
+    --rsvpkit-scrollbar-track: #f1f5f9;
+}
+
+/* Custom Scrollbar Styling - Webkit browsers */
+.rsvpkit-feed-list.scrollable::-webkit-scrollbar {
+    width: 6px;
+}
+
+.rsvpkit-feed-list.scrollable::-webkit-scrollbar-track {
+    background: var(--rsvpkit-scrollbar-track);
+    border-radius: 3px;
+}
+
+.rsvpkit-feed-list.scrollable::-webkit-scrollbar-thumb {
+    background: var(--rsvpkit-scrollbar-thumb);
+    border-radius: 3px;
+}
+
+.rsvpkit-feed-list.scrollable::-webkit-scrollbar-thumb:hover {
+    filter: brightness(0.85);
+}
+
+/* Firefox scrollbar */
+.rsvpkit-feed-list.scrollable {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rsvpkit-scrollbar-thumb) var(--rsvpkit-scrollbar-track);
+}
+
+.rsvpkit-feed-item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    row-gap: 4px;
+    padding: 10px 0;
+    border-bottom: 1px solid #e1e5e9;
+}
+
+.rsvpkit-feed-col-left {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.rsvpkit-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background-color: #f0f3f6;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    overflow: hidden;
+}
+
+.rsvpkit-avatar.long-initials {
+    font-size: 11px;
+    letter-spacing: 0.25px;
+}
+
+.rsvpkit-avatar.extra-long-initials {
+    font-size: 10px;
+    letter-spacing: 0;
+}
+
+/* Image avatar styling */
+.rsvpkit-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+    display: block;
+}
+
+.rsvpkit-feed-col-right {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    /* Enable text truncation in flex/grid child */
+    overflow: hidden;
+}
+
+.rsvpkit-feed-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+    /* Enable text truncation */
+    max-width: 100%;
+}
+
+.rsvpkit-feed-name {
+    font-weight: 600;
+    color: #333333;
+    /* Handle long names */
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    word-break: break-all;
+}
+
+.rsvpkit-badge,
+.rsvpkit-feed-badge,
+.rsvpkit-badge-icon {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 14px;
+    font-size: 12px;
+    line-height: 1.2;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.rsvpkit-badge.attending {
+    background-color: #2ecc71;
+    color: #ffffff;
+}
+
+.rsvpkit-badge.not-attending {
+    background-color: #bdc3c7;
+    color: #2c3e50;
+}
+
+/* Icon Badge - Base */
+.rsvpkit-badge-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.rsvpkit-badge-icon i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    font-size: 14px;
+    line-height: 1;
+    text-align: center;
+}
+
+.rsvpkit-badge-icon svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+}
+
+/* Icon Badge - Default View */
+.rsvpkit-badge-icon.attending i,
+.rsvpkit-badge-icon.attending svg {
+    color: #2ecc71;
+    fill: #2ecc71;
+}
+
+.rsvpkit-badge-icon.not-attending i,
+.rsvpkit-badge-icon.not-attending svg {
+    color: #e74c3c;
+    fill: #e74c3c;
+}
+
+/* Icon Badge - Stacked View */
+.rsvpkit-badge-icon.rsvpkit-view-stacked {
+    border-radius: 50%;
+    padding: 4px;
+}
+
+.rsvpkit-badge-icon.rsvpkit-view-stacked.attending {
+    background-color: #2ecc71;
+}
+
+.rsvpkit-badge-icon.rsvpkit-view-stacked.attending i,
+.rsvpkit-badge-icon.rsvpkit-view-stacked.attending svg {
+    color: #ffffff;
+    fill: #ffffff;
+}
+
+.rsvpkit-badge-icon.rsvpkit-view-stacked.not-attending {
+    background-color: #e74c3c;
+}
+
+.rsvpkit-badge-icon.rsvpkit-view-stacked.not-attending i,
+.rsvpkit-badge-icon.rsvpkit-view-stacked.not-attending svg {
+    color: #ffffff;
+    fill: #ffffff;
+}
+
+/* Icon Badge - Framed View */
+.rsvpkit-badge-icon.rsvpkit-view-framed {
+    border-style: solid;
+    border-width: 2px;
+    border-radius: 50%;
+    padding: 4px;
+}
+
+.rsvpkit-badge-icon.rsvpkit-view-framed.attending {
+    border-color: #2ecc71;
+}
+
+.rsvpkit-badge-icon.rsvpkit-view-framed.not-attending {
+    border-color: #e74c3c;
+}
+
+.rsvpkit-feed-time {
+    color: #7f8c8d;
+    font-size: 12px;
+}
+
+.rsvpkit-feed-message {
+    margin-top: 6px;
+    color: #5a5a5a;
+    line-height: 1.5;
+}
+
+.rsvpkit-feed-controls {
+    margin-top: 10px;
+}
+
+/* Spacing between pagination buttons */
+.rsvpkit-feed-pagination {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Keep page numbers on one line with comfortable spacing */
+.rsvpkit-feed-page-numbers {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+/* Spacing for page numbers inside pagination info */
+.rsvpkit-feed-page-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Use gap for spacing; avoid margins to keep consistency */
+/* (margins removed to prevent double-spacing with flex gap) */
+
+.rsvpkit-feed-load-more,
+.rsvpkit-feed-pagination button {
+    padding: 8px 14px;
+    color: #333333;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* Disabled state: visually indicate and prevent hover interactions */
+.rsvpkit-feed-load-more:disabled,
+.rsvpkit-feed-pagination button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+/* Active page state (default emphasis; can be overridden by Elementor control) */
+.rsvpkit-feed-pagination .rsvpkit-page-number.active {
+    font-weight: 600;
+}
+
+/* License Disabled Form */
+.rsvpkit-form-disabled {
+    opacity: 0.6;
+    pointer-events: none;
+    user-select: none;
+}
+
+.rsvpkit-license-notice {
+    animation: fadeIn 0.3s ease-in;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .rsvpkit-avatar {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+@media (max-width: 480px) {
+    .rsvpkit-avatar {
+        width: 32px;
+        height: 32px;
+    }
+}
+
+/* Dark Mode Support for Response Feed (opt-in via .rsvpkit-enable-dark) */
+@media (prefers-color-scheme: dark) {
+    .rsvpkit-enable-dark .rsvpkit-feed-item {
+        border-bottom-color: #34495e;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-avatar {
+        background-color: #3b4a5a;
+        color: #ecf0f1;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-feed-name {
+        color: #ecf0f1;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-feed-time {
+        color: #95a5a6;
+    }
+
+    .rsvpkit-enable-dark .rsvpkit-feed-message {
+        color: #dfe6e9;
+    }
+}
+
+/* ----------------------------- */
+/* Event Card Selection Styles   */
+/* ----------------------------- */
+
+.rsvpkit-event-cards-grid {
+    display: grid;
+    /* grid-template-columns is controlled by Elementor responsive control */
+    gap: 12px;
+    margin-top: 10px;
+}
+
+.rsvpkit-event-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px 12px;
+    background: #ffffff;
+    border: 2px solid #e5e7eb;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    text-align: center;
+    min-height: 90px;
+    user-select: none;
+    /* Reset theme styling that causes visual issues */
+    outline: none !important;
+    text-decoration: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+}
+
+.rsvpkit-event-card:hover {
+    border-color: #667eea;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+}
+
+.rsvpkit-event-card:focus {
+    outline: none !important;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+}
+
+.rsvpkit-event-card.selected {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-color: #667eea;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.35);
+    transform: translateY(-2px);
+}
+
+.rsvpkit-event-card-icon {
+    font-size: 32px;
+    color: #667eea;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.25s ease;
+    /* Sizes controlled by Elementor responsive control */
+}
+
+.rsvpkit-event-card-icon svg {
+    width: 100%;
+    height: 100%;
+    flex-shrink: 0;
+    fill: currentColor;   /* inline SVG ikuti color dari parent .rsvpkit-event-card-icon */
+    overflow: visible;
+}
+
+.rsvpkit-event-card-icon i {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rsvpkit-event-card.selected .rsvpkit-event-card-icon {
+    color: #ffffff;
+}
+
+.rsvpkit-event-card.selected .rsvpkit-event-card-icon svg {
+    fill: #ffffff;
+}
+
+/* img fallback dan svg inline — class selector menarget keduanya */
+.rsvpkit-event-card-icon img,
+.rsvpkit-event-card-icon .rsvpkit-custom-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transition: filter 0.25s ease;
+}
+
+.rsvpkit-event-card.selected .rsvpkit-event-card-icon img,
+.rsvpkit-event-card.selected .rsvpkit-event-card-icon .rsvpkit-custom-svg {
+    filter: brightness(0) invert(1);
+}
+
+.rsvpkit-event-card-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    width: 100%;
+}
+
+.rsvpkit-event-card-name {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    line-height: 1.3;
+    transition: color 0.25s ease;
+}
+
+.rsvpkit-event-card.selected .rsvpkit-event-card-name {
+    color: #ffffff;
+}
+
+.rsvpkit-event-card-detail {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: #6b7280;
+    line-height: 1.4;
+    transition: color 0.25s ease;
+    max-width: 100%;
+    word-wrap: break-word;
+    white-space: pre-line;
+}
+
+.rsvpkit-event-card.selected .rsvpkit-event-card-detail {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* Required marker */
+.rsvpkit-required {
+    color: #dc2626;
+    font-weight: 600;
+    margin-left: 2px;
+}
+
+/* Event selection error */
+.rsvpkit-event-error {
+    color: #dc2626;
+    font-size: 12px;
+    margin-top: 8px;
+    padding: 8px 12px;
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 6px;
+}
+
+.rsvpkit-event-card-check {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 22px;
+    height: 22px;
+    background: #10b981;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    /* Reset theme styling that adds unwanted borders/shadows */
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    -webkit-box-shadow: none !important;
+    text-shadow: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+}
+
+.rsvpkit-event-card-check svg {
+    stroke: #ffffff;
+    fill: none;
+    width: 14px;
+    height: 14px;
+    /* Reset SVG styling from theme */
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    -webkit-box-shadow: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+    background: transparent !important;
+}
+
+.rsvpkit-event-card.selected .rsvpkit-event-card-check {
+    opacity: 1;
+    transform: scale(1);
+}
+
+/* Event Card Responsive */
+@media (max-width: 768px) {
+    .rsvpkit-event-cards-grid {
+        grid-template-columns: repeat(2, 1fr) !important;
+    }
+
+    .rsvpkit-event-card {
+        padding: 14px 10px;
+        min-height: 80px;
+    }
+
+    .rsvpkit-event-card-icon {
+        font-size: 28px;
+    }
+
+    .rsvpkit-event-card-icon svg,
+    .rsvpkit-event-card-icon .rsvpkit-custom-svg {
+        width: 28px;
+        height: 28px;
+    }
+
+    .rsvpkit-event-card-name {
+        font-size: 12px;
+    }
+}
+
+@media (max-width: 480px) {
+    .rsvpkit-event-cards-grid {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 8px;
+    }
+
+    .rsvpkit-event-card {
+        padding: 12px 8px;
+        min-height: 70px;
+    }
+
+    .rsvpkit-event-card-icon {
+        font-size: 24px;
+    }
+
+    .rsvpkit-event-card-icon svg,
+    .rsvpkit-event-card-icon .rsvpkit-custom-svg {
+        width: 24px;
+        height: 24px;
+    }
+
+    .rsvpkit-event-card-name {
+        font-size: 11px;
+    }
+
+    .rsvpkit-event-card-check {
+        width: 18px;
+        height: 18px;
+        top: 6px;
+        right: 6px;
+    }
+
+    .rsvpkit-event-card-check svg {
+        width: 12px;
+        height: 12px;
+    }
+}
+
+/* ------------------------------------------- */
+/* [v1.3.0] Event Card — Horizontal List Mode  */
+/* ------------------------------------------- */
+
+/* Grid: force 1 column — high specificity to beat Elementor dynamic CSS */
+.elementor-widget-rsvpkit .rsvpkit-event-cards-grid--horizontal,
+.rsvpkit-widget .rsvpkit-event-cards-grid--horizontal {
+    grid-template-columns: 1fr !important;
+}
+
+/* Card inner layout: ROW (icon kiri, teks kanan)
+   Pakai 3-class specificity (0,3,0) > Elementor dynamic (0,2,0) */
+.elementor-widget-rsvpkit .rsvpkit-event-card.rsvpkit-event-card--horizontal,
+.rsvpkit-widget .rsvpkit-event-card.rsvpkit-event-card--horizontal {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    min-height: 56px !important;
+    padding: 12px 16px !important;
+    gap: 14px !important;
+}
+
+/* Icon: kotak kecil di kiri — auto-size berdasarkan icon + padding */
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon {
+    flex-shrink: 0 !important;
+    /* TIDAK ada fixed width/height — biarkan auto-size dari icon + padding */
+    background: #f0f1fe;   /* default — dikontrol via "Box Background" Elementor */
+    border-radius: 10px;   /* default — dikontrol via "Box Border Radius" Elementor */
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 8px;           /* default — dikontrol via "Box Padding" DIMENSIONS Elementor */
+    box-sizing: content-box; /* padding di LUAR ukuran icon — box tumbuh mengikuti padding */
+    transition: background 0.25s ease, color 0.25s ease;
+}
+
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon i {
+    font-size: 18px !important;
+}
+
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon svg,
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon img,
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon .rsvpkit-custom-svg {
+    width: 22px !important;
+    height: 22px !important;
+    display: block;
+    object-fit: contain;
+}
+
+/* Inline SVG fill follows icon color control */
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon svg path,
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon svg rect,
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon svg circle,
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-icon svg polygon {
+    fill: currentColor;
+}
+
+/* Icon state: selected */
+.rsvpkit-event-card--horizontal.selected .rsvpkit-event-card-icon {
+    background: rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff;
+}
+
+.rsvpkit-event-card--horizontal.selected .rsvpkit-event-card-icon svg {
+    fill: #ffffff;
+}
+
+/* Content: teks rata kiri, grow mengisi sisa ruang */
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-content {
+    flex: 1 1 auto !important;
+    align-items: flex-start !important;
+    text-align: left !important;
+    gap: 2px !important;
+}
+
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-name {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    text-align: left !important;
+}
+
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-detail {
+    font-size: 12px !important;
+    white-space: normal !important;
+    text-align: left !important;
+}
+
+/* Hover & selected: no translateY (terasa aneh di list) */
+.rsvpkit-event-card--horizontal:hover {
+    transform: none !important;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.12);
+}
+
+.rsvpkit-event-card--horizontal.selected {
+    transform: none !important;
+}
+
+/* Checkmark: vertically centered di kanan */
+.rsvpkit-event-card--horizontal .rsvpkit-event-card-check {
+    top: 50% !important;
+    right: 12px !important;
+    transform: translateY(-50%) scale(0.5) !important;
+}
+
+.rsvpkit-event-card--horizontal.selected .rsvpkit-event-card-check {
+    transform: translateY(-50%) scale(1) !important;
+}
+
+/* Responsive: tetap 1 kolom di semua breakpoint */
+@media (max-width: 768px) {
+    .elementor-widget-rsvpkit .rsvpkit-event-cards-grid--horizontal,
+    .rsvpkit-widget .rsvpkit-event-cards-grid--horizontal {
+        grid-template-columns: 1fr !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-event-card.rsvpkit-event-card--horizontal,
+    .rsvpkit-widget .rsvpkit-event-card.rsvpkit-event-card--horizontal {
+        min-height: 50px !important;
+        padding: 10px 14px !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .elementor-widget-rsvpkit .rsvpkit-event-cards-grid--horizontal,
+    .rsvpkit-widget .rsvpkit-event-cards-grid--horizontal {
+        grid-template-columns: 1fr !important;
+        gap: 8px;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-event-card.rsvpkit-event-card--horizontal,
+    .rsvpkit-widget .rsvpkit-event-card.rsvpkit-event-card--horizontal {
+        min-height: 48px !important;
+        padding: 10px 12px !important;
+    }
+}
+
+/* ----------------------------- */
+/* RSVP Confirmation Card Styles */
+/* ----------------------------- */
+
+.rsvpkit-success-summary {
+    background-color: #d4edda;
+    border: 1px solid #c3e6cb;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-sizing: border-box;
+}
+
+.rsvpkit-card-heading {
+    margin-bottom: 8px;
+    text-align: center;
+    color: #155724;
+    font-weight: 700;
+    font-size: 22px;
+}
+
+.rsvpkit-card-subtext {
+    margin-bottom: 16px;
+    text-align: center;
+    opacity: 0.85;
+    color: #155724;
+    font-size: 14px;
+}
+
+.rsvpkit-card-inner {
+    display: flex;
+    gap: 16px;
+    align-items: stretch;
+    background: rgba(255, 255, 255, 0.72);
+    border-radius: 6px;
+    padding: 16px;
+}
+
+.rsvpkit-card-detail-title {
+    margin: 0 0 10px 0;
+    color: #155724;
+    border-bottom: 1px solid #c3e6cb;
+    padding-bottom: 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.rsvpkit-card-data {
+    color: #155724;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 4px 8px;
+    align-items: start;
+}
+
+/* Responsive Design for RSVP Confirmation Card */
+@media (max-width: 767px) {
+    .elementor-widget-rsvpkit .rsvpkit-success-summary {
+        padding: 15px !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-heading {
+        font-size: 16px !important;
+        margin-bottom: 5px !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-subtext {
+        font-size: 12px !important;
+        margin-bottom: 15px !important;
+        line-height: 1.4 !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-inner {
+        flex-direction: column-reverse !important;
+        padding: 12px !important;
+        gap: 15px !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-inner > div {
+        flex: 0 0 100% !important;
+        max-width: 100% !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-qr-col {
+        border-left: none !important;
+        border-bottom: 1px solid rgba(195, 230, 203, 0.5) !important;
+        padding-left: 0 !important;
+        padding-bottom: 15px !important;
+        margin-bottom: 5px !important;
+    }
+    
+    .elementor-widget-rsvpkit .rsvpkit-card-qr-col img {
+        max-width: 140px !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-qr-label {
+        font-size: 10px !important;
+        margin-bottom: 5px !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-qr-caption {
+        font-size: 9px !important;
+        margin-top: 5px !important;
+    }
+
+    /* Stacked RSVP Details on Mobile */
+    .elementor-widget-rsvpkit .rsvpkit-card-data {
+        display: block !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-data strong {
+        display: block !important;
+        margin-top: 12px !important;
+        margin-bottom: 2px !important;
+        font-size: 13px !important;
+    }
+
+    /* Hide the colon column (every 2nd element in the 3-element pattern) */
+    .elementor-widget-rsvpkit .rsvpkit-card-data strong:nth-child(3n+2) {
+        display: none !important;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-data span {
+        display: block !important;
+        padding-left: 0 !important;
+        font-size: 13px !important;
+        line-height: 1.5 !important;
+        opacity: 0.85;
+    }
+
+    .elementor-widget-rsvpkit .rsvpkit-card-data strong:first-child {
+        margin-top: 0 !important;
+    }
+}
+
+/* ----------------------------------------- */
+/* [v1.3.0] Custom Form Fields               */
+/* ----------------------------------------- */
+
+/* Radio Group */
+.rsvpkit-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.rsvpkit-radio-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #374151;
+    padding: 8px 12px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+    user-select: none;
+}
+
+.rsvpkit-radio-option:hover {
+    border-color: #6366f1;
+    background: #f5f3ff;
+}
+
+.rsvpkit-radio-option input[type="radio"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #6366f1;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.rsvpkit-radio-option input[type="radio"]:checked + span {
+    font-weight: 500;
+    color: #4f46e5;
+}
+
+/* Checkbox Group */
+.rsvpkit-checkbox-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.rsvpkit-checkbox-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #374151;
+    padding: 8px 12px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+    user-select: none;
+}
+
+.rsvpkit-checkbox-option:hover {
+    border-color: #6366f1;
+    background: #f5f3ff;
+}
+
+.rsvpkit-checkbox-option input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #6366f1;
+    flex-shrink: 0;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.rsvpkit-checkbox-option input[type="checkbox"]:checked + span {
+    font-weight: 500;
+    color: #4f46e5;
+}
+
+/* Required asterisk */
+.rsvpkit-label .required {
+    color: #dc2626;
+    margin-left: 3px;
+}
+
+/* Custom field error message */
+.rsvpkit-cf-error {
+    display: none;
+    color: #dc2626;
+    font-size: 12px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 4px;
+}
+
+/* Custom field group separator */
+.rsvpkit-custom-field-group {
+    border-top: 1px solid #f0f0f0;
+    padding-top: 12px;
+    margin-top: 4px;
+}
+
+.rsvpkit-custom-field-group:first-of-type {
+    border-top: none;
+}
+
+/* ============================================================
+   Sticker Picker & Feed Styling (v1.3.3)
+   ============================================================ */
+.rsvpkit-sticker-picker-container {
+    margin-bottom: 15px;
+    width: 100%;
+    position: relative !important;
+}
+
+.rsvpkit-form-element button.rsvpkit-sticker-toggle-btn,
+.rsvpkit-sticker-toggle-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: #ffffff !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 6px !important;
+    padding: 8px 16px !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    color: #374151 !important;
+    cursor: pointer !important;
+    transition: all 0.2s ease !important;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05) !important;
+}
+
+.rsvpkit-form-element button.rsvpkit-sticker-toggle-btn:hover,
+.rsvpkit-form-element button.rsvpkit-sticker-toggle-btn.active,
+.rsvpkit-sticker-toggle-btn:hover,
+.rsvpkit-sticker-toggle-btn.active {
+    background: #f9fafb !important;
+    border-color: #9ca3af !important;
+    color: #111827 !important;
+}
+
+.rsvpkit-sticker-panel-wrapper {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    margin-top: 8px;
+    padding: 12px;
+    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+}
+
+.rsvpkit-sticker-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    overflow-x: auto;
+    scrollbar-width: none; /* Firefox */
+}
+
+.rsvpkit-sticker-tabs::-webkit-scrollbar {
+    display: none; /* Chrome/Safari */
+}
+
+.rsvpkit-sticker-tab-item {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #6b7280;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.rsvpkit-sticker-tab-item:hover {
+    color: #374151;
+}
+
+.rsvpkit-sticker-tab-item.active {
+    color: #6366f1;
+    border-bottom-color: #6366f1;
+}
+
+.rsvpkit-sticker-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    max-height: 250px;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.rsvpkit-sticker-item {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rsvpkit-sticker-item:hover {
+    border-color: #6366f1;
+    background: #f5f3ff;
+}
+
+.rsvpkit-sticker-item img {
+    width: 50px;
+    height: 50px;
+    object-fit: contain;
+    transition: transform 0.2s ease;
+}
+
+.rsvpkit-sticker-item:hover img {
+    transform: scale(1.08);
+}
+
+/* Selection Preview Chip */
+.rsvpkit-sticker-preview-wrapper {
+    margin-bottom: 8px;
+}
+
+.rsvpkit-sticker-preview-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+    border-radius: 30px;
+    padding: 4px 12px 4px 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #374151;
+}
+
+.rsvpkit-selected-sticker-img {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    border-radius: 50%;
+    background: #fff;
+    padding: 2px;
+    border: 1px solid #e5e7eb;
+}
+
+.rsvpkit-sticker-remove-btn {
+    background: #9ca3af;
+    color: #ffffff;
+    border: none;
+    border-radius: 50%;
+    width: 18px;
+    height: 18px;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+    transition: background 0.2s ease;
+    padding: 0;
+}
+
+.rsvpkit-sticker-remove-btn:hover {
+    background: #ef4444;
+}
+
+/* Render stiker di feed komentar */
+.rsvpkit-feed-sticker-wrapper,
+.rsvpkit-feedkit-sticker-wrapper {
+    margin-top: 8px;
+    margin-bottom: 4px;
+}
+
+.rsvpkit-feed-sticker-img,
+.rsvpkit-feedkit-sticker-img {
+    max-width: 80px;
+    max-height: 80px;
+    object-fit: contain;
+    display: block;
+    border-radius: 6px;
+}
+
+/* ==========================================================================
+   Attendance Status Button Cards (Premium Style)
+   ========================================================================== */
+.rsvpkit-attendance-buttons-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 6px;
+    width: 100%;
+}
+
+@media (max-width: 480px) {
+    .rsvpkit-attendance-buttons-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.rsvpkit-attendance-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1.5px solid transparent;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #f8fafc;
+    color: #334155;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    outline: none;
+    user-select: none;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.rsvpkit-attendance-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.rsvpkit-attendance-btn-icon svg {
+    width: 20px;
+    height: 20px;
+    transition: transform 0.2s ease;
+}
+
+/* Attending Button (Akan Hadir) */
+.rsvpkit-attendance-btn--attending {
+    background-color: #e6f4ea;
+    border-color: #a8dab5;
+    color: #1e8e3e;
+}
+
+.rsvpkit-attendance-btn--attending svg {
+    fill: #1e8e3e;
+}
+
+.rsvpkit-attendance-btn--attending:hover {
+    background-color: #d7eedd;
+    transform: translateY(-1px);
+}
+
+.rsvpkit-attendance-btn--attending.selected {
+    background-color: #ceebd6;
+    border-color: #1e8e3e;
+    border-width: 2px;
+    color: #0d652d;
+}
+
+.rsvpkit-attendance-btn--attending.selected svg {
+    fill: #0d652d;
+    transform: scale(1.1);
+}
+
+/* Not Attending Button (Tidak Hadir) */
+.rsvpkit-attendance-btn--not-attending {
+    background-color: #fce8e6;
+    border-color: #f5c2c0;
+    color: #d93025;
+}
+
+.rsvpkit-attendance-btn--not-attending svg {
+    fill: #d93025;
+}
+
+.rsvpkit-attendance-btn--not-attending:hover {
+    background-color: #f9d8d6;
+    transform: translateY(-1px);
+}
+
+.rsvpkit-attendance-btn--not-attending.selected {
+    background-color: #fad2cf;
+    border-color: #d93025;
+    border-width: 2px;
+    color: #a50e0e;
+}
+
+.rsvpkit-attendance-btn--not-attending.selected svg {
+    fill: #a50e0e;
+    transform: scale(1.1);
+}
+
+.rsvpkit-attendance-btn:focus-visible {
+    box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.5);
+}
+
+/* Quantity Stepper (-/+) */
+.rsvpkit-stepper {
+    display: flex;
+    align-items: center;
+    border: 2px solid #e1e5e9;
+    border-radius: 12px;
+    background: #f8fafc;
+    overflow: hidden;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rsvpkit-stepper:focus-within {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.rsvpkit-stepper-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    background: transparent;
+    border: none;
+    font-size: 22px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    flex-shrink: 0;
+}
+
+.rsvpkit-stepper-btn:hover:not(:disabled) {
+    background-color: #e2e8f0;
+    color: #0f172a;
+}
+
+.rsvpkit-stepper-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.rsvpkit-stepper-input {
+    flex: 1;
+    width: 100%;
+    height: 48px;
+    border: none !important;
+    background: transparent !important;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+    color: #1e293b;
+    outline: none !important;
+    box-shadow: none !important;
+    padding: 0;
+    margin: 0;
+    -moz-appearance: textfield;
+}
+
+.rsvpkit-stepper-input::-webkit-outer-spin-button,
+.rsvpkit-stepper-input::-webkit-inner-spin-button {
+    -webkit-appearance: none !important;
+    margin: 0 !important;
+}

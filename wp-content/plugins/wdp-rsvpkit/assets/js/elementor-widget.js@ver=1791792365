@@ -1,0 +1,2016 @@
+/**
+ * RSVPKit Elementor Widget JavaScript
+ *
+ * Tujuan     : Logic interaktivitas form RSVP — submit AJAX, validasi, GSheet state UI,
+ *              event card selection, custom fields toggling, response feed.
+ * Caller     : wp_enqueue_script handle 'rsvpkit-elementor-widget' (class-rsvpkit-frontend.php)
+ * Dependensi : jQuery, elementorFrontend, elementorModules, SweetAlert2 (opsional)
+ * Main Funcs : initRSVPKitWidget(), WdpRsvpKitHandler, validateForm(), handleFormSubmit()
+ * Side Effects: AJAX call ke wp-admin/admin-ajax.php | DOM mutation (show/hide fields) | localStorage (none)
+ *
+ * @since   1.0.0
+ * @updated 1.3.2 — Perbaikan scroll pasca-submit: pisahkan logika scroll untuk
+ *                  mode kartu konfirmasi (scroll ke .rsvpkit-form) dan mode pesan biasa
+ *                  (scroll ke .rsvpkit-messages), serta tambahkan pengecekan offset()
+ *                  untuk mencegah kegagalan scroll kembali ke top (0).
+ *          1.3.0 — isEditorMode guard: Event Cards, Guest Count, Custom Fields selalu tampil
+ *                  di Elementor Editor (tab Content maupun Style) tanpa perlu memilih
+ *                  attendance status terlebih dahulu.
+ */
+
+(function ($) {
+    'use strict';
+
+    /**
+     * Generate browser fingerprint for anti-spam protection
+     * Creates a unique identifier based on browser/device characteristics
+     * @returns {string} Base64-encoded fingerprint (max 32 chars)
+     */
+    function generateFingerprint() {
+        try {
+            var components = [
+                navigator.userAgent || '',
+                navigator.language || '',
+                screen.width + 'x' + screen.height,
+                screen.colorDepth || '',
+                new Date().getTimezoneOffset(),
+                navigator.hardwareConcurrency || 'unknown',
+                navigator.platform || '',
+                (navigator.plugins ? navigator.plugins.length : 0)
+            ];
+
+            // Simple hash function
+            var str = components.join('|');
+            var hash = 0;
+            for (var i = 0; i < str.length; i++) {
+                var char = str.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash; // Convert to 32bit integer
+            }
+
+            // Convert to base36 for shorter string
+            return Math.abs(hash).toString(36) + '_' + str.length.toString(36);
+        } catch (e) {
+            // Fallback if fingerprinting fails
+            return 'fp_' + Math.random().toString(36).substring(2, 10);
+        }
+    }
+
+
+    // Nama widget untuk hook element_ready
+    var WIDGET_NAME = 'rsvpkit';
+
+    /**
+     * Handle Event Card Selection (Single Choice vs Multiple Choice)
+     */
+    function handleEventCardClick($card) {
+        var $grid = $card.closest('.rsvpkit-event-cards-grid');
+        if (!$grid.length) {
+            $grid = $card.closest('.rsvpkit-event-selection-field');
+        }
+        var selectionType = $grid.data('selection-type') || 'multiple';
+        var $checkbox = $card.find('.rsvpkit-event-card-input');
+
+        if (selectionType === 'single') {
+            var isAlreadySelected = $card.hasClass('selected');
+            var isRequired = $card.closest('.rsvpkit-event-selection-field').data('require-event') === 'yes';
+
+            // Unselect all sibling cards in the same grid/wrapper
+            var $siblings = $grid.find('.rsvpkit-event-card').not($card);
+            $siblings.removeClass('selected').attr('aria-checked', 'false');
+            $siblings.find('.rsvpkit-event-card-input').prop('checked', false);
+
+            if (isAlreadySelected && !isRequired) {
+                $card.removeClass('selected').attr('aria-checked', 'false');
+                $checkbox.prop('checked', false);
+            } else {
+                $card.addClass('selected').attr('aria-checked', 'true');
+                $checkbox.prop('checked', true);
+            }
+        } else {
+            // Toggle selected state (multiple)
+            $card.toggleClass('selected');
+            $checkbox.prop('checked', $card.hasClass('selected'));
+            $card.attr('aria-checked', $card.hasClass('selected') ? 'true' : 'false');
+        }
+    }
+
+    /**
+     * Handle Attendance Button Selection (Button Mode)
+     */
+    function handleAttendanceButtonClick($btn) {
+        var $grid = $btn.closest('.rsvpkit-attendance-buttons-grid');
+        var val = $btn.data('value');
+        var $input = $grid.find('.rsvpkit-attendance-status-input');
+        if (!$input.length) {
+            $input = $grid.closest('.rsvpkit-form').find('select[name="attendance_status"], input[name="attendance_status"]');
+        }
+
+        // Clear error styling on grid
+        $grid.css({'outline': ''});
+
+        // Unselect all buttons in the grid
+        $grid.find('.rsvpkit-attendance-btn').removeClass('selected').attr('aria-checked', 'false');
+
+        // Select clicked button
+        $btn.addClass('selected').attr('aria-checked', 'true');
+
+        // Update value & trigger change event for dynamic visibilities
+        $input.val(val).trigger('change');
+    }
+
+    // Initialize when document is ready
+    $(document).ready(function () {
+        initRSVPKit();
+
+        // Global event delegation for Event Card Selection (fallback for dynamically shown elements)
+        $(document).on('click', '.rsvpkit-event-card', function (e) {
+            e.preventDefault();
+            handleEventCardClick($(this));
+        });
+
+        // Global event delegation for Attendance Button Cards Selection
+        $(document).on('click', '.rsvpkit-attendance-btn', function (e) {
+            e.preventDefault();
+            handleAttendanceButtonClick($(this));
+        });
+
+        // Global event delegation for Quantity Stepper (-/+)
+        $(document).on('click', '.rsvpkit-stepper-btn', function (e) {
+            e.preventDefault();
+            var $btn = $(this);
+            var $stepper = $btn.closest('.rsvpkit-stepper');
+            var $input = $stepper.find('.rsvpkit-stepper-input');
+            var currentVal = parseInt($input.val(), 10) || 1;
+            var minVal = parseInt($stepper.attr('data-min') || $input.attr('min') || 1, 10);
+            var maxVal = parseInt($stepper.attr('data-max') || $input.attr('max') || 5, 10);
+
+            if ($btn.hasClass('rsvpkit-stepper-btn--minus')) {
+                if (currentVal > minVal) {
+                    currentVal--;
+                }
+            } else if ($btn.hasClass('rsvpkit-stepper-btn--plus')) {
+                if (currentVal < maxVal) {
+                    currentVal++;
+                }
+            }
+
+            $input.val(currentVal).trigger('change');
+            $stepper.find('.rsvpkit-stepper-btn--minus').prop('disabled', currentVal <= minVal);
+            $stepper.find('.rsvpkit-stepper-btn--plus').prop('disabled', currentVal >= maxVal);
+        });
+
+        // Keyboard support for event cards (Enter/Space)
+        $(document).on('keydown', '.rsvpkit-event-card', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                $(this).trigger('click');
+            }
+        });
+
+        // Keyboard support for attendance buttons (Enter/Space)
+        $(document).on('keydown', '.rsvpkit-attendance-btn', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                $(this).trigger('click');
+            }
+        });
+    });
+
+    // Initialize on Elementor frontend
+    $(window).on('elementor/frontend/init', function () {
+        // Elementor frontend init
+        var hookName = 'frontend/element_ready/' + WIDGET_NAME + '.default';
+        elementorFrontend.hooks.addAction(hookName, function ($scope) {
+            // Hapus flag 'rsvpkit-initialized' agar initRSVPKitWidget
+            // dapat berjalan penuh pada setiap Backbone re-render (editor maupun preview).
+            // Ini memastikan Response Feed diinisialisasi ulang saat setting diubah.
+            // Hapus dari $scope (bila $scope adalah target langsung) DAN dari .rsvpkit-widget di dalamnya.
+            $scope.removeClass('rsvpkit-initialized');
+            $scope.find('.rsvpkit-widget').removeClass('rsvpkit-initialized');
+
+            // Inisialisasi fitur form
+            initRSVPKitWidget($scope);
+
+            // Instansiasi handler reaktivitas berbasis Base dengan konteks $scope
+            if (typeof elementorModules !== 'undefined' && elementorModules.frontend) {
+                new WdpRsvpKitHandler({ $element: $scope });
+            }
+        });
+    });
+
+
+    // Catatan: Listener postMessage dihapus karena pendekatan baru
+    // langsung memodifikasi DOM di iframe preview dari editor.js.
+
+    /**
+     * Handler reaktivitas Stats Grid berbasis Base handler
+     * Terikat ke $scope via frontend/element_ready agar konteks widget tepat.
+     */
+    var WdpRsvpKitHandler = elementorModules.frontend.handlers.Base.extend({
+        onInit: function () {
+            elementorModules.frontend.handlers.Base.prototype.onInit.apply(this, arguments);
+            // Inisialisasi dan mapping UI pertama kali
+            this.refreshUi();
+            // Debug: laporkan jumlah elemen yang ditemukan
+            // Silent mode: no debug logs
+            // Ikat listener perubahan kontrol
+            this.bindEvents();
+            // Terapkan state awal setelah satu frame untuk memberi waktu DOM settle
+            var self = this;
+            requestAnimationFrame(function () {
+                self.refreshUi();
+                self.applyAll();
+            });
+        },
+
+        // Melakukan pemetaan ulang elemen UI yang relevan secara defensif
+        refreshUi: function () {
+            var $base = this.$element;
+            // Cari kontainer widget spesifik sebagai basis pencarian
+            var $widgetContainer = $base.find('.rsvpkit-widget');
+            if (!$widgetContainer.length) {
+                $widgetContainer = $base.closest('.elementor-element').find('.rsvpkit-widget');
+            }
+            var $scope = $widgetContainer.length ? $widgetContainer : $base;
+
+            this.ui = {
+                statsGrid: $scope.find('.rsvpkit-stats-grid'),
+                cardTotal: $scope.find('.rsvpkit-stat-card.total'),
+                cardGuests: $scope.find('.rsvpkit-stat-card.guests'),
+                cardAttending: $scope.find('.rsvpkit-stat-card.attending'),
+                cardNotAttending: $scope.find('.rsvpkit-stat-card.not-attending'),
+                dummyPreviewWrapper: $scope.find('.rsvpkit-dummy-preview-wrapper')
+            };
+        },
+
+        bindEvents: function () {
+            var isEdit = typeof elementorFrontend !== 'undefined' && elementorFrontend.isEditMode && elementorFrontend.isEditMode();
+            var canBind = typeof this.onElementChange === 'function';
+            var model = (typeof this.getModel === 'function') ? this.getModel() : null;
+
+            var self = this;
+            function bind(control, handler) {
+                if (canBind) {
+                    self.onElementChange(control, handler.bind(self));
+                    return;
+                }
+                if (isEdit && model && typeof model.on === 'function') {
+                    model.on('change:' + control, function () {
+                        var v = self.getSetting(control);
+                        handler.call(self, v);
+                    });
+                }
+                // Silent if cannot bind; live toggle handled by editor observer
+            }
+
+            bind('show_stats_grid', this.onStatsGridToggle);
+            bind('show_card_total', this.onCardTotalToggle);
+            bind('show_card_guests', this.onCardGuestsToggle);
+            bind('show_card_attending', this.onCardAttendingToggle);
+            bind('show_card_not_attending', this.onCardNotAttendingToggle);
+            bind('rsvp_card_preview_dummy', this.onPreviewCardToggle);
+        },
+
+        getSetting: function (key) {
+            var settings = this.getElementSettings();
+            return settings ? settings[key] : undefined;
+        },
+
+        isYes: function (v) {
+            return v === 'yes' || v === true || v === 'on' || v === 1 || v === '1';
+        },
+
+        applyAll: function () {
+            this.onStatsGridToggle(this.getSetting('show_stats_grid'));
+            this.onCardTotalToggle(this.getSetting('show_card_total'));
+            this.onCardGuestsToggle(this.getSetting('show_card_guests'));
+            this.onCardAttendingToggle(this.getSetting('show_card_attending'));
+            this.onCardNotAttendingToggle(this.getSetting('show_card_not_attending'));
+            this.onPreviewCardToggle(this.getSetting('rsvp_card_preview_dummy'));
+        },
+
+        onPreviewCardToggle: function (newValue) {
+            this.refreshUi();
+            var show = this.isYes(newValue);
+            if (this.ui.dummyPreviewWrapper && this.ui.dummyPreviewWrapper.length) {
+                this.ui.dummyPreviewWrapper.toggleClass('rsvpkit-hidden', !show);
+            }
+        },
+
+        onStatsGridToggle: function (newValue) {
+            // Pastikan referensi UI terbaru
+            this.refreshUi();
+            var show = this.isYes(newValue);
+            if (this.ui.statsGrid && this.ui.statsGrid.length) {
+                // Hindari jQuery.toggle untuk elemen grid; gunakan kelas utilitas saja
+                this.ui.statsGrid.toggleClass('rsvpkit-hidden', !show);
+            }
+        },
+
+        onCardTotalToggle: function (newValue) {
+            this.refreshUi();
+            var show = this.isYes(newValue);
+            if (this.ui.cardTotal && this.ui.cardTotal.length) {
+                this.ui.cardTotal.toggleClass('rsvpkit-hidden', !show);
+            }
+        },
+
+        onCardGuestsToggle: function (newValue) {
+            this.refreshUi();
+            var show = this.isYes(newValue);
+            if (this.ui.cardGuests && this.ui.cardGuests.length) {
+                this.ui.cardGuests.toggleClass('rsvpkit-hidden', !show);
+            }
+        },
+
+        onCardAttendingToggle: function (newValue) {
+            this.refreshUi();
+            var show = this.isYes(newValue);
+            if (this.ui.cardAttending && this.ui.cardAttending.length) {
+                this.ui.cardAttending.toggleClass('rsvpkit-hidden', !show);
+            }
+        },
+
+        onCardNotAttendingToggle: function (newValue) {
+            this.refreshUi();
+            var show = this.isYes(newValue);
+            if (this.ui.cardNotAttending && this.ui.cardNotAttending.length) {
+                this.ui.cardNotAttending.toggleClass('rsvpkit-hidden', !show);
+            }
+        }
+    });
+
+    /**
+     * Initialize RSVPKit functionality
+     */
+    function initRSVPKit() {
+        $('.rsvpkit-widget').each(function () {
+            initRSVPKitWidget($(this));
+        });
+    }
+
+    /**
+     * Standalone BukuTamu Pro Integration Engine
+    /**
+     * Standalone BukuTamu Pro Integration Engine
+     * Resolves complete guest data (name, phone, email, category, pax, table, seat, qr_url)
+     * from BukuTamu Pro API or window._bpGuestData / DOM.
+     */
+    function initBukuTamuProEngine($widget, $nameField, $nameCount) {
+        if (!$nameField || !$nameField.length) return;
+
+        var bpEnabled = $widget.attr('data-bp-enabled') === 'yes';
+        var bpBaseUrl = ($widget.attr('data-bp-base-url') || '').replace(/\/$/, '');
+        var bpEventId = ($widget.attr('data-bp-event-id') || '').trim();
+        var $form     = $widget.find('.rsvpkit-form-element');
+
+        // Helper to check if string is a UUID, hex token, or short slug without spaces (e.g. FBNFCTH8)
+        function isUuidOrToken(str) {
+            if (!str) return false;
+            var uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+            if (uuidRegex.test(str)) return true;
+            var hexRegex = /^[0-9a-fA-F]{8,32}$/;
+            if (hexRegex.test(str)) return true;
+            var slugRegex = /^[a-zA-Z0-9_-]{3,32}$/;
+            if (slugRegex.test(str)) return true;
+            return false;
+        }
+
+        // Core Applier: applies all resolved guest properties to form fields & widget context
+        function applyBukuTamuGuestData(gData) {
+            if (!gData || typeof gData !== 'object') return;
+
+            var resolvedName     = gData.name || gData.nama || '';
+            var resolvedPhone    = gData.phone || gData.hp || gData.telepon || '';
+            var resolvedEmail    = gData.email || '';
+            var resolvedCategory = gData.category || gData.guest_category || gData.kategori || '';
+            var resolvedPax      = parseInt(gData.pax, 10) || 0;
+            var resolvedTable    = gData.table_name || '';
+            var resolvedSeat     = gData.seat_number || '';
+            var resolvedQrUrl    = gData.qr_url || '';
+
+            var $phoneField = $form.find('input[name="guest_phone"]');
+            var $emailField = $form.find('input[name="guest_email"]');
+
+            // 1. Auto-Prefill Name
+            if (resolvedName) {
+                var currentVal = ($nameField.val() || '').trim();
+                if (!currentVal || isUuidOrToken(currentVal) || currentVal !== resolvedName) {
+                    $nameField.val(resolvedName);
+                    if ($nameCount && $nameCount.length) {
+                        $nameCount.text('(' + resolvedName.length + '/100)');
+                    }
+                    $nameField.trigger('input').trigger('change');
+                }
+
+                // Sync resolved name to .namatamu / greeting DOM elements
+                $('.bp-dynamic-guest-name, .namatamu, #namatamu, .wds-name-cover').each(function () {
+                    var txt = $(this).text().trim();
+                    if (!txt || txt === 'Tamu Undangan' || isUuidOrToken(txt)) {
+                        $(this).text(resolvedName);
+                    }
+                });
+            }
+
+            var isReadonlySetting = ($widget.attr('data-bp-readonly') === 'yes' || $widget.attr('data-bp-readonly') === undefined);
+
+            // 2. Auto-Prefill Phone
+            if (resolvedPhone && $phoneField.length) {
+                var currentPhone = ($phoneField.val() || '').trim();
+                if (!currentPhone || currentPhone !== resolvedPhone) {
+                    $phoneField.val(resolvedPhone).trigger('input').trigger('change');
+                }
+                if (isReadonlySetting) {
+                    $phoneField.attr('readonly', 'readonly').addClass('rsvpkit-input-readonly');
+                }
+            }
+
+            // 3. Auto-Prefill Email
+            if (resolvedEmail && $emailField.length) {
+                var currentEmail = ($emailField.val() || '').trim();
+                if (!currentEmail || currentEmail !== resolvedEmail) {
+                    $emailField.val(resolvedEmail).trigger('input').trigger('change');
+                }
+                if (isReadonlySetting) {
+                    $emailField.attr('readonly', 'readonly').addClass('rsvpkit-input-readonly');
+                }
+            }
+
+            // 4. Dynamic Pax Gating (Priority 1 — BukuTamu Pro Pax)
+            if (resolvedPax > 0) {
+                var safePax = Math.max(1, Math.min(20, resolvedPax));
+                var $guestSelect  = $form.find('select[name="guest_count"]');
+                var $stepper      = $form.find('.rsvpkit-stepper');
+                var $stepperInput = $stepper.find('.rsvpkit-stepper-input');
+
+                if ($guestSelect.length) {
+                    var maxExistingOpt = 0;
+                    $guestSelect.find('option').each(function () {
+                        var optVal = parseInt($(this).val(), 10);
+                        if (optVal > maxExistingOpt) maxExistingOpt = optVal;
+                        if (optVal > safePax) {
+                            $(this).prop('disabled', true).hide();
+                        } else {
+                            $(this).prop('disabled', false).show();
+                        }
+                    });
+                    // Dynamically append missing options if safePax exceeds default widget options
+                    if (safePax > maxExistingOpt) {
+                        for (var p = maxExistingOpt + 1; p <= safePax; p++) {
+                            $guestSelect.append('<option value="' + p + '">' + p + '</option>');
+                        }
+                    }
+                    var curSelectVal = parseInt($guestSelect.val(), 10);
+                    if (curSelectVal > safePax) {
+                        $guestSelect.val(safePax).trigger('change');
+                    }
+                }
+
+                if ($stepper.length && $stepperInput.length) {
+                    $stepper.attr('data-max', safePax);
+                    $stepperInput.attr('max', safePax);
+                    var curStepperVal = parseInt($stepperInput.val(), 10) || 1;
+                    if (curStepperVal > safePax) {
+                        $stepperInput.val(safePax).trigger('change');
+                    }
+                    $stepper.find('.rsvpkit-stepper-btn--plus').prop('disabled', (curStepperVal >= safePax));
+                }
+            }
+
+            // 5. Inject Hidden Metadata Inputs for Form Submission
+            function ensureHiddenInput(name, val) {
+                if (!val) return;
+                var $inp = $form.find('input[name="' + name + '"]');
+                if (!$inp.length) {
+                    $inp = $('<input type="hidden" name="' + name + '">').appendTo($form);
+                }
+                $inp.val(val);
+            }
+
+            ensureHiddenInput('bp_category', resolvedCategory);
+            ensureHiddenInput('bp_pax', resolvedPax);
+            ensureHiddenInput('bp_table_name', resolvedTable);
+            ensureHiddenInput('bp_seat_number', resolvedSeat);
+            ensureHiddenInput('bp_qr_url', resolvedQrUrl);
+
+            window._bpGuestData = gData;
+        }
+
+        // 1. Check window._bpGuestData first (coexistence with bukutamupro-elementor)
+        if (window._bpGuestData && (window._bpGuestData.name || window._bpGuestData.nama)) {
+            applyBukuTamuGuestData(window._bpGuestData);
+            return;
+        }
+
+        // 2. Check DOM text of .namatamu / .bp-dynamic-guest-name
+        var $namatamuEl = $('.bp-dynamic-guest-name, .namatamu, #namatamu, .wds-name-cover').first();
+        if ($namatamuEl.length) {
+            var text = $namatamuEl.text().trim();
+            if (text && text !== 'Tamu Undangan' && !isUuidOrToken(text)) {
+                applyBukuTamuGuestData({ name: text });
+            }
+        }
+
+        // Auto-extract origin & event_id if user pasted a full URL in metabox
+        var parsedEventId = bpEventId;
+        if (parsedEventId.indexOf('http://') === 0 || parsedEventId.indexOf('https://') === 0) {
+            try {
+                var uObj = new URL(parsedEventId);
+                if (!bpBaseUrl) bpBaseUrl = uObj.origin;
+                var qId = uObj.searchParams.get('event_id') || uObj.searchParams.get('id');
+                if (qId) {
+                    parsedEventId = qId;
+                } else {
+                    var pathParts = uObj.pathname.split('/').filter(Boolean);
+                    if (pathParts.length > 0) parsedEventId = pathParts[pathParts.length - 1];
+                }
+            } catch (e) {}
+        }
+
+        // Enable fetch if base URL and event ID exist (regardless of global toggle if event_id is set per-post)
+        var canFetch = (bpEnabled || parsedEventId) && bpBaseUrl && parsedEventId;
+
+        // 3. Standalone API Fetch (if bukutamupro-elementor is not present)
+        if (canFetch) {
+            var urlParams = new URLSearchParams(window.location.search);
+            var paramKeys = ['to', 'dear', 'kepada', 'id'];
+            var token = '';
+            for (var i = 0; i < paramKeys.length; i++) {
+                var val = urlParams.get(paramKeys[i]);
+                if (val && val.trim()) {
+                    token = val.trim();
+                    break;
+                }
+            }
+
+            if (token) {
+                if (!window._wdpBpCache) window._wdpBpCache = {};
+                var cacheKey = parsedEventId + ':' + token;
+
+                if (window._wdpBpCache[cacheKey]) {
+                    applyBukuTamuGuestData(window._wdpBpCache[cacheKey]);
+                    return;
+                }
+
+                var apiUrl = bpBaseUrl + '/api/v1/event/' + encodeURIComponent(parsedEventId) + '/guest/' + encodeURIComponent(token);
+
+                fetch(apiUrl, { method: 'GET', headers: { 'Accept': 'application/json' } })
+                    .then(function (res) {
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.json();
+                    })
+                    .then(function (data) {
+                        var resolvedObj = null;
+                        if (data.success && data.data) {
+                            resolvedObj = data.data;
+                        } else if (data.name || data.nama) {
+                            resolvedObj = data;
+                        }
+
+                        if (resolvedObj) {
+                            window._wdpBpCache[cacheKey] = resolvedObj;
+                            applyBukuTamuGuestData(resolvedObj);
+                        }
+                    })
+                    .catch(function (err) {});
+            }
+        }
+
+        // 4. MutationObserver on DOM elements for delayed resolve
+        if (typeof MutationObserver !== 'undefined' && $namatamuEl && $namatamuEl.length) {
+            try {
+                var observer = new MutationObserver(function () {
+                    var currentText = $namatamuEl.text().trim();
+                    if (currentText && currentText !== 'Tamu Undangan' && !isUuidOrToken(currentText)) {
+                        applyBukuTamuGuestData({ name: currentText });
+                    }
+                });
+                observer.observe($namatamuEl[0], { childList: true, characterData: true, subtree: true });
+            } catch (e) {}
+        }
+    }
+
+    /**
+     * Initialize individual RSVPKit widget
+     */
+    function initRSVPKitWidget($widget) {
+        if ($widget.hasClass('rsvpkit-initialized')) {
+            return;
+        }
+        $widget.addClass('rsvpkit-initialized');
+
+        const $form = $widget.find('.rsvpkit-form-element');
+        
+        // Disable HTML5 native validation so our JS validation can handle hidden fields properly
+        $form.attr('novalidate', 'novalidate');
+        
+        const $attendanceSelect = $form.find('select[name="attendance_status"], input[name="attendance_status"]');
+        const $guestCountField = $form.find('.rsvpkit-guest-count-field');
+        const $eventSelectionField = $form.find('.rsvpkit-event-selection-field');
+        const $customFieldsWrapper = $form.find('.rsvpkit-custom-fields-wrapper');
+        const $submitBtn = $form.find('.rsvpkit-submit-btn');
+        const $messages = $form.find('.rsvpkit-messages');
+        const $messageTextarea = $form.find('textarea[name="message"]');
+        const $charCount = $form.find('.rsvpkit-char-count');
+        const $nameField = $form.find('input[name="guest_name"]');
+        const $nameCount = $form.find('.rsvpkit-name-count');
+        const $phoneField = $form.find('input[name="guest_phone"]');
+
+        // Initialize character counter for message textarea
+        if ($messageTextarea.length && $charCount.length) {
+            $messageTextarea.on('input', function () {
+                const currentLength = $(this).val().length;
+                const maxLength = 500;
+                $charCount.text(`(${currentLength}/${maxLength})`);
+
+                // Change color when approaching limit
+                if (currentLength > 450) {
+                    $charCount.css('color', '#e74c3c');
+                } else if (currentLength > 400) {
+                    $charCount.css('color', '#f39c12');
+                } else {
+                    $charCount.css('color', '#666');
+                }
+            });
+        }
+
+        // Initialize character counter for guest_name
+        if ($nameField.length && $nameCount.length) {
+            $nameField.on('input', function () {
+                const currentLength = $(this).val().length;
+                const maxLength = 100;
+                $nameCount.text(`(${currentLength}/${maxLength})`);
+                if (currentLength > 90) {
+                    $nameCount.css('color', '#e74c3c');
+                } else if (currentLength > 80) {
+                    $nameCount.css('color', '#f39c12');
+                } else {
+                    $nameCount.css('color', '#666');
+                }
+            });
+        }
+
+        // Initialize Standalone BukuTamu Pro Integration Engine
+        initBukuTamuProEngine($widget, $nameField, $nameCount);
+
+        // Initialize character counter for custom field textareas (tipe Text Input)
+        $form.find('.rsvpkit-cf-textarea[data-cf-char-count]').each(function () {
+            const $textarea = $(this);
+            const $group = $textarea.closest('.rsvpkit-custom-field-group');
+            const $cfCharCount = $group.find('.rsvpkit-cf-char-count');
+            const maxLength = 500;
+
+            if ($cfCharCount.length) {
+                $textarea.on('input', function () {
+                    const currentLength = $(this).val().length;
+                    $cfCharCount.text(`(${currentLength}/${maxLength})`);
+                    if (currentLength > 450) {
+                        $cfCharCount.css('color', '#e74c3c');
+                    } else if (currentLength > 400) {
+                        $cfCharCount.css('color', '#f39c12');
+                    } else {
+                        $cfCharCount.css('color', '#666');
+                    }
+                });
+            }
+        });
+
+
+        // Enforce digits-only for phone input and validate on blur
+        if ($phoneField.length) {
+            $phoneField.on('input', function () {
+                const v = $(this).val();
+                const digitsOnly = v.replace(/\D/g, '');
+                if (v !== digitsOnly) {
+                    $(this).val(digitsOnly);
+                }
+            });
+            $phoneField.on('blur', function () {
+                validatePhone($(this));
+            });
+        }
+
+        // Detect Elementor editor mode — prevent hiding fields when switching tabs
+        const isEditorMode = (typeof elementorFrontend !== 'undefined' && typeof elementorFrontend.isEditMode === 'function' && elementorFrontend.isEditMode()) || $('body').hasClass('elementor-editor-active') || $('body').hasClass('elementor-editor-preview');
+
+        // Initial guest count visibility
+        if ($guestCountField.length) {
+            if (isEditorMode) {
+                // Editor mode: always show so vendor can style without selecting attendance first
+                $guestCountField.addClass('show').show();
+            } else if ($attendanceSelect.length) {
+                const initialStatus = $attendanceSelect.val();
+                if (initialStatus === 'attending') {
+                    $guestCountField.addClass('show').show();
+                } else {
+                    $guestCountField.removeClass('show').hide();
+                }
+            } else {
+                // Attendance field hidden: default to attending
+                $guestCountField.addClass('show').show();
+            }
+        }
+
+        // Initialize Event Card Selection
+        const $eventCards = $form.find('.rsvpkit-event-card');
+        if ($eventCards.length) {
+            // Click handler for event cards
+            $eventCards.on('click', function (e) {
+                e.preventDefault();
+                handleEventCardClick($(this));
+            });
+
+            // Keyboard support (Enter/Space to toggle)
+            $eventCards.on('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    $(this).trigger('click');
+                }
+            });
+
+            // Sync visual state with checkbox on page load (for form repopulation)
+            $eventCards.each(function () {
+                const $card = $(this);
+                const $checkbox = $card.find('.rsvpkit-event-card-input');
+                if ($checkbox.is(':checked')) {
+                    $card.addClass('selected');
+                    $card.attr('aria-checked', 'true');
+                }
+            });
+        }
+
+        // Initial event selection visibility
+        if ($eventSelectionField.length) {
+            if (isEditorMode) {
+                // Editor mode: always show so vendor can style without selecting attendance first
+                $eventSelectionField.addClass('show').show();
+            } else if ($attendanceSelect.length) {
+                const initialStatus = $attendanceSelect.val();
+                if (initialStatus === 'attending') {
+                    $eventSelectionField.addClass('show').show();
+                } else {
+                    $eventSelectionField.removeClass('show').hide();
+                }
+            } else {
+                // Attendance field hidden: default to attending
+                $eventSelectionField.addClass('show').show();
+            }
+        }
+
+        // Initial custom fields visibility
+        if ($customFieldsWrapper.length) {
+            if (isEditorMode) {
+                // Editor mode: always show so vendor can style without selecting attendance first
+                $customFieldsWrapper.addClass('show').show();
+            } else if ($attendanceSelect.length) {
+                const initialStatus = $attendanceSelect.val();
+                if (initialStatus === 'attending') {
+                    $customFieldsWrapper.addClass('show').show();
+                } else {
+                    $customFieldsWrapper.removeClass('show').hide();
+                }
+            } else {
+                // Attendance field hidden: default to attending
+                $customFieldsWrapper.addClass('show').show();
+            }
+        }
+
+        // Handle attendance status change (skip in editor mode — all fields always visible)
+        if (!isEditorMode) {
+            $attendanceSelect.on('change', function () {
+                const status = $(this).val();
+                const isAttending = (status === 'attending');
+
+                if ($guestCountField.length) {
+                    if (isAttending) {
+                        $guestCountField.addClass('show').slideDown(300);
+                    } else {
+                        $guestCountField.removeClass('show').slideUp(300);
+
+                        // Fix #5 (v1.4.0): reset stepper ke nilai awal saat tidak hadir
+                        // agar nilai DOM sinkron, meski PHP sudah guard guest_count=0 di server
+                        var $stepperLocal = $guestCountField.find('.rsvpkit-stepper');
+                        if ($stepperLocal.length) {
+                            $stepperLocal.find('.rsvpkit-stepper-input').val(1);
+                            $stepperLocal.find('.rsvpkit-stepper-btn--minus').prop('disabled', true);
+                            var maxLocal = parseInt($stepperLocal.attr('data-max') || 5, 10);
+                            $stepperLocal.find('.rsvpkit-stepper-btn--plus').prop('disabled', maxLocal <= 1);
+                        }
+                    }
+                }
+
+                if ($eventSelectionField.length) {
+                    if (isAttending) {
+                        $eventSelectionField.addClass('show').slideDown(300);
+                    } else {
+                        $eventSelectionField.removeClass('show').slideUp(300);
+                    }
+                }
+
+                if ($customFieldsWrapper.length) {
+                    if (isAttending) {
+                        $customFieldsWrapper.addClass('show').slideDown(300);
+                    } else {
+                        $customFieldsWrapper.removeClass('show').slideUp(300);
+                    }
+                }
+            });
+        }
+
+        // Handle form submission
+        $form.on('submit', function (e) {
+            e.preventDefault();
+
+            if ($submitBtn.hasClass('loading')) {
+                return false;
+            }
+
+            // Validate form
+            if (!validateForm($form)) {
+                return false;
+            }
+
+            // Show loading state
+            setLoadingState($submitBtn, true);
+            clearMessages($messages);
+
+            // Prepare form data
+            // Ensure phone field is '-' when empty
+            var $phoneFieldSubmit = $form.find('input[name="guest_phone"]');
+            if ($phoneFieldSubmit.length) {
+                var phoneVal = $phoneFieldSubmit.val().trim();
+                if (phoneVal === '') {
+                    $phoneFieldSubmit.val('-');
+                }
+            }
+            const formData = new FormData(this);
+            formData.append('action', 'rsvpkit_submit');
+
+            // Pass confirmation card show category configuration
+            var cardShowCategory = $widget.attr('data-card-show-category') || 'no';
+            formData.append('card_show_category', cardShowCategory);
+
+            // Generate browser fingerprint for anti-spam
+            formData.append('client_fingerprint', generateFingerprint());
+
+            // Submit via AJAX
+            $.ajax({
+                url: rsvpkit_ajax.ajax_url,
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                success: function (response) {
+                    handleSubmissionResponse(response, $form, $messages);
+                },
+                error: function (xhr, status, error) {
+                    showMessage($messages, rsvpkit_ajax.messages.error, 'error');
+                    if (window.RSVPKIT_DEBUG) console.error('RSVP submission error:', error);
+                },
+                complete: function () {
+                    setLoadingState($submitBtn, false);
+                }
+            });
+        });
+
+        // Real-time validation
+        $form.find('input[required], select[required]').on('blur', function () {
+            validateField($(this));
+        });
+
+        $form.find('input[type="email"]').on('blur', function () {
+            validateEmail($(this));
+        });
+
+        if ($nameField.length) {
+            $nameField.on('blur', function () {
+                validateName($(this));
+            });
+        }
+
+        // Initialize Sticker Picker (v1.3.3)
+        const $stickerContainer = $widget.find('.rsvpkit-sticker-picker-container');
+        if ($stickerContainer.length) {
+            const $toggleBtn = $stickerContainer.find('.rsvpkit-sticker-toggle-btn');
+            const $panelWrapper = $stickerContainer.find('.rsvpkit-sticker-panel-wrapper');
+            const $hiddenInput = $stickerContainer.find('.rsvpkit-selected-sticker-input');
+            const $previewWrapper = $stickerContainer.find('.rsvpkit-sticker-preview-wrapper');
+            const $previewImg = $previewWrapper.find('.rsvpkit-selected-sticker-img');
+            const $previewName = $previewWrapper.find('.rsvpkit-selected-sticker-name');
+            const $removeBtn = $previewWrapper.find('.rsvpkit-sticker-remove-btn');
+
+            // Toggle Panel
+            $toggleBtn.off('click').on('click', function (e) {
+                e.preventDefault();
+                $panelWrapper.slideToggle(300);
+                $(this).toggleClass('active');
+            });
+
+            // Tab Switching
+            $stickerContainer.find('.rsvpkit-sticker-tab-item').off('click').on('click', function (e) {
+                e.preventDefault();
+                const targetPaneId = $(this).data('tab-target');
+
+                $stickerContainer.find('.rsvpkit-sticker-tab-item').removeClass('active');
+                $(this).addClass('active');
+
+                $stickerContainer.find('.rsvpkit-sticker-pane').hide();
+                $('#' + targetPaneId).show();
+            });
+
+            // Select Sticker
+            $stickerContainer.find('.rsvpkit-sticker-item').off('click').on('click', function (e) {
+                e.preventDefault();
+                const stickerId = $(this).data('sticker-id');
+                const stickerUrl = $(this).data('sticker-url');
+                const stickerName = $(this).data('sticker-name') || 'Sticker';
+
+                $hiddenInput.val(stickerId);
+                $previewImg.attr('src', stickerUrl);
+                $previewName.text(stickerName);
+
+                $previewWrapper.show();
+                $panelWrapper.slideUp(300);
+                $toggleBtn.removeClass('active').hide();
+
+                // [v1.3.3] If allow-sticker-only is yes, make message field optional
+                if ($stickerContainer.data('allow-sticker-only') === 'yes') {
+                    const $messageField = $form.find('textarea[name="message"]');
+                    if ($messageField.length) {
+                        if ($messageField.attr('data-orig-required') === undefined) {
+                            $messageField.attr('data-orig-required', $messageField.prop('required') ? 'yes' : 'no');
+                        }
+                        $messageField.prop('required', false);
+                        removeFieldError($messageField);
+                    }
+                }
+            });
+
+            // Remove Selection
+            $removeBtn.off('click').on('click', function (e) {
+                e.preventDefault();
+                $hiddenInput.val('');
+                $previewWrapper.hide();
+                $toggleBtn.show();
+
+                // [v1.3.3] Restore original required state of message field
+                const $messageField = $form.find('textarea[name="message"]');
+                if ($messageField.length && $messageField.attr('data-orig-required') === 'yes') {
+                    $messageField.prop('required', true);
+                }
+            });
+
+            // [v1.3.3] Shared Hover Preview Tooltip
+            const $hoverPopup = $('<div>', {
+                class: 'rsvpkit-sticker-hover-popup',
+                css: {
+                    display: 'none',
+                    position: 'absolute',
+                    zIndex: 10000,
+                    background: '#ffffff',
+                    border: '1px solid #e5e7eb',
+                    padding: '8px',
+                    borderRadius: '8px',
+                    boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05)',
+                    textAlign: 'center',
+                    pointerEvents: 'none',
+                    width: '110px'
+                }
+            }).appendTo($stickerContainer);
+
+            const $hoverPopupImg = $('<img>', {
+                css: {
+                    width: '90px',
+                    height: '90px',
+                    objectFit: 'contain',
+                    display: 'block',
+                    margin: '0 auto 6px auto'
+                }
+            }).appendTo($hoverPopup);
+
+            const $hoverPopupName = $('<span>', {
+                css: {
+                    display: 'block',
+                    fontSize: '11px',
+                    color: '#4b5563',
+                    fontWeight: '600',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
+                }
+            }).appendTo($hoverPopup);
+
+            // Add arrow elements
+            $('<div>', {
+                css: {
+                    position: 'absolute',
+                    top: '100%',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    borderWidth: '6px',
+                    borderStyle: 'solid',
+                    borderColor: '#ffffff transparent transparent transparent',
+                    width: '0',
+                    height: '0'
+                }
+            }).appendTo($hoverPopup);
+
+            $stickerContainer.off('mouseenter mouseleave').on('mouseenter', '.rsvpkit-sticker-item', function () {
+                const $item = $(this);
+                const stickerUrl = $item.data('sticker-url');
+                const stickerName = $item.data('sticker-name') || 'Sticker';
+
+                $hoverPopupImg.attr('src', stickerUrl);
+                $hoverPopupName.text(stickerName);
+
+                // Temporarily display block with visibility hidden to measure size
+                $hoverPopup.css({
+                    display: 'block',
+                    visibility: 'hidden'
+                });
+
+                const itemWidth = $item.outerWidth();
+                const popupWidth = $hoverPopup.outerWidth() || 110;
+                const popupHeight = $hoverPopup.outerHeight() || 130;
+
+                const containerOffset = $stickerContainer.offset();
+                const itemOffset = $item.offset();
+
+                // Compute relative coordinates
+                const top = itemOffset.top - containerOffset.top - popupHeight - 10;
+                const left = itemOffset.left - containerOffset.left + (itemWidth / 2) - (popupWidth / 2);
+
+                $hoverPopup.css({
+                    top: top + 'px',
+                    left: left + 'px',
+                    visibility: 'visible'
+                });
+            }).on('mouseleave', '.rsvpkit-sticker-item', function () {
+                $hoverPopup.css({
+                    display: 'none',
+                    visibility: 'hidden'
+                });
+            });
+        }
+
+        // Initialize Response Feed if enabled
+        const $feed = $widget.find('.rsvpkit-response-feed[data-enabled="yes"]');
+        if ($feed.length) {
+            initResponseFeed($feed);
+        }
+    }
+
+    /**
+     * Validate entire form
+     */
+    function validateForm($form) {
+        let isValid = true;
+        const $messages = $form.find('.rsvpkit-messages');
+
+        // Clear previous messages
+        clearMessages($messages);
+
+        // Validate required fields
+        $form.find('input[required], select[required], textarea[required]').each(function () {
+            // Skip validation for fields that are visually hidden (e.g. when 'tidak hadir' is selected)
+            if (!$(this).is(':visible')) {
+                removeFieldError($(this));
+                return true; // continue loop
+            }
+            
+            if (!validateField($(this))) {
+                isValid = false;
+            }
+        });
+
+        // Validate email
+        const $emailField = $form.find('input[type="email"]');
+        if ($emailField.length && !validateEmail($emailField)) {
+            isValid = false;
+        }
+
+        // Validate attendance status button mode if required
+        const $attendanceInput = $form.find('.rsvpkit-attendance-status-input');
+        if ($attendanceInput.length && $attendanceInput.prop('required')) {
+            if (!$attendanceInput.val()) {
+                isValid = false;
+                const $btnGrid = $form.find('.rsvpkit-attendance-buttons-grid');
+                $btnGrid.css({
+                    'outline': '2px solid #dc2626',
+                    'border-radius': '12px'
+                });
+            } else {
+                const $btnGrid = $form.find('.rsvpkit-attendance-buttons-grid');
+                $btnGrid.css({'outline': ''});
+            }
+        }
+
+        // Validate name length
+        const $nameFieldValidate = $form.find('input[name="guest_name"]');
+        if ($nameFieldValidate.length && !validateName($nameFieldValidate)) {
+            isValid = false;
+        }
+
+        // Validate phone digits-only (optional)
+        const $phoneFieldValidate = $form.find('input[name="guest_phone"]');
+        if ($phoneFieldValidate.length && !validatePhone($phoneFieldValidate)) {
+            isValid = false;
+        }
+
+        // Validate event selection (if required and attending)
+        const $eventSelectionField = $form.find('.rsvpkit-event-selection-field');
+        const $eventError = $form.find('.rsvpkit-event-error');
+        if ($eventSelectionField.length && $eventSelectionField.data('require-event') === 'yes') {
+            const $attendanceSelect = $form.find('select[name="attendance_status"]');
+            const isAttending = !$attendanceSelect.length || $attendanceSelect.val() === 'attending';
+
+            if (isAttending) {
+                const $checkedEvents = $form.find('.rsvpkit-event-card-input:checked');
+                if ($checkedEvents.length === 0) {
+                    isValid = false;
+                    // Show error message under event cards
+                    if ($eventError.length) {
+                        $eventError.show();
+                    }
+                    // Highlight event cards grid
+                    $eventSelectionField.find('.rsvpkit-event-cards-grid').css({
+                        'border': '2px solid #dc2626',
+                        'border-radius': '8px',
+                        'padding': '8px'
+                    });
+                } else {
+                    // Clear error styling
+                    if ($eventError.length) {
+                        $eventError.hide();
+                    }
+                    $eventSelectionField.find('.rsvpkit-event-cards-grid').css({
+                        'border': '',
+                        'border-radius': '',
+                        'padding': ''
+                    });
+                }
+            }
+        }
+
+        // [v1.3.3] Validate message required if sticker is enabled and allow_sticker_only is false (meaning text wishes is required)
+        const $stickerPicker = $form.find('.rsvpkit-sticker-picker-container');
+        if ($stickerPicker.length) {
+            if ($stickerPicker.data('allow-sticker-only') === 'no') {
+                const $messageField = $form.find('textarea[name="message"]');
+                if ($messageField.length) {
+                    const messageVal = $messageField.val().trim();
+                    if (messageVal === '') {
+                        isValid = false;
+                        addFieldError($messageField);
+                    } else {
+                        removeFieldError($messageField);
+                    }
+                }
+            }
+        }
+
+        // Show general error if validation failed
+        if (!isValid) {
+            showMessage($messages, rsvpkit_ajax.messages.required_fields, 'error');
+        }
+
+        return isValid;
+    }
+
+    /**
+     * Validate individual field
+     */
+    function validateField($field) {
+        const value = $field.val().trim();
+        const isRequired = $field.prop('required');
+
+        if (isRequired && !value) {
+            addFieldError($field);
+            return false;
+        }
+
+        removeFieldError($field);
+        return true;
+    }
+
+    /**
+     * Validate email field
+     */
+    function validateEmail($field) {
+        const email = $field.val().trim();
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (email && !emailRegex.test(email)) {
+            addFieldError($field);
+            return false;
+        }
+
+        removeFieldError($field);
+        return true;
+    }
+
+    /**
+     * Validate name field (required, max 100 chars)
+     */
+    function validateName($field) {
+        const value = $field.val().trim();
+        if (!value) {
+            addFieldError($field);
+            return false;
+        }
+        if (value.length > 100) {
+            addFieldError($field);
+            return false;
+        }
+        removeFieldError($field);
+        return true;
+    }
+
+    /**
+     * Validate phone field: optional, digits-only; empty will be set to '-'
+     */
+    function validatePhone($field) {
+        const value = $field.val().trim();
+        if (!value) {
+            // Empty is allowed; handled before submit by setting '-'
+            removeFieldError($field);
+            return true;
+        }
+        const digitsOnlyRegex = /^\d+$/;
+        if (!digitsOnlyRegex.test(value)) {
+            addFieldError($field);
+            return false;
+        }
+        removeFieldError($field);
+        return true;
+    }
+
+    /**
+     * Add error styling to field
+     */
+    function addFieldError($field) {
+        $field.addClass('error').css({
+            'border-color': '#e74c3c',
+            'box-shadow': '0 0 0 3px rgba(231, 76, 60, 0.1)'
+        });
+    }
+
+    /**
+     * Remove error styling from field
+     */
+    function removeFieldError($field) {
+        $field.removeClass('error').css({
+            'border-color': '',
+            'box-shadow': ''
+        });
+    }
+
+    /**
+     * Handle form submission response
+     */
+    function handleSubmissionResponse(response, $form, $messages) {
+        try {
+            const data = typeof response === 'string' ? JSON.parse(response) : response;
+
+            if (data.success) {
+                if (data.success_html && data.success_html.trim() !== '') {
+                    // === MODE: Confirmation Card ===
+                    // Ganti konten form dengan HTML kartu konfirmasi, lalu scroll ke elemen form
+                    const $formElement = $form.closest('.rsvpkit-form');
+                    $formElement.html(data.success_html);
+
+                    // Scroll ke container form yang sekarang berisi kartu konfirmasi
+                    try {
+                        const cardOffset = $formElement.offset();
+                        if (cardOffset && typeof cardOffset.top !== 'undefined') {
+                            $('html, body').animate({
+                                scrollTop: cardOffset.top - 100
+                            }, 500);
+                        }
+                    } catch (scrollErr) {
+                        if (window.RSVPKIT_DEBUG) {
+                            console.warn('RSVPKit: Gagal melakukan scroll ke kartu konfirmasi', scrollErr);
+                        }
+                    }
+                } else {
+                    // === MODE: Success Message (tanpa kartu) ===
+                    showMessage($messages, data.message, 'success');
+                    resetForm($form);
+
+                    // Scroll ke elemen messages
+                    try {
+                        if ($messages && $messages.length && $messages.closest('body').length) {
+                            const msgOffset = $messages.offset();
+                            if (msgOffset && typeof msgOffset.top !== 'undefined') {
+                                $('html, body').animate({
+                                    scrollTop: msgOffset.top - 100
+                                }, 500);
+                            }
+                        }
+                    } catch (scrollErr) {
+                        if (window.RSVPKIT_DEBUG) {
+                            console.warn('RSVPKit: Gagal melakukan scroll ke pesan sukses', scrollErr);
+                        }
+                    }
+                }
+
+                // Form reset dan UI feedback sudah cukup (Anti-spam rate limit diatur murni di sisi server)
+
+                // Refresh stats grid numbers if present
+                try {
+                    const $widget = $form.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    const postId = parseInt($statsGrid.data('post-id'), 10);
+                    if ($statsGrid.length && postId) {
+                        refreshRSVPStats($statsGrid, postId);
+                    }
+                } catch (err) {
+                    if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: failed to refresh stats grid', err);
+                }
+
+                // === Immediate Feed Refresh ===
+                // Trigger immediate refresh for the built-in response feed in the same widget
+                try {
+                    const $widget = $form.closest('.rsvpkit-widget');
+                    const $feed = $widget.find('.rsvpkit-response-feed[data-enabled="yes"]');
+                    if ($feed.length) {
+                        $feed.trigger('rsvpkit:refresh_feed');
+                    }
+                } catch (err) {
+                    if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: failed to trigger feed refresh', err);
+                }
+
+                // Broadcast custom event so FeedKit widgets on the same page also refresh immediately
+                try {
+                    const postId = parseInt($form.find('input[name="post_id"]').val(), 10) || 0;
+                    $(document).trigger('rsvpkit:response_submitted', { post_id: postId });
+                } catch (err) {
+                    if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: failed to broadcast submission event', err);
+                }
+
+            } else {
+                showMessage($messages, data.message || rsvpkit_ajax.messages.error, 'error');
+            }
+        } catch (e) {
+            showMessage($messages, rsvpkit_ajax.messages.error, 'error');
+            if (window.RSVPKIT_DEBUG) console.error('Error parsing response:', e);
+        }
+    }
+
+    /**
+     * Show message
+     */
+    function showMessage($container, message, type) {
+        const $message = $('<div class="rsvpkit-message ' + type + '">' + message + '</div>');
+        $container.append($message);
+
+        // Auto-hide success messages after 5 seconds
+        if (type === 'success') {
+            setTimeout(function () {
+                $message.fadeOut(300, function () {
+                    $(this).remove();
+                });
+            }, 5000);
+        }
+    }
+
+    /**
+     * Clear all messages
+     */
+    function clearMessages($container) {
+        $container.empty();
+    }
+
+    /**
+     * Set loading state for submit button
+     */
+    function setLoadingState($button, loading) {
+        if (loading) {
+            $button.addClass('loading').prop('disabled', true);
+        } else {
+            $button.removeClass('loading').prop('disabled', false);
+        }
+    }
+
+    /**
+     * Reset form to initial state
+     */
+    function resetForm($form) {
+        $form[0].reset();
+        $form.find('.rsvpkit-guest-count-field').removeClass('show').hide();
+        $form.find('input, select, textarea').removeClass('error').css({
+            'border-color': '',
+            'box-shadow': ''
+        });
+
+        // Reset Attendance Button Cards & Event Selection State
+        $form.find('.rsvpkit-attendance-btn').removeClass('selected').attr('aria-checked', 'false');
+        $form.find('.rsvpkit-attendance-status-input').val('');
+        $form.find('.rsvpkit-attendance-buttons-grid').css({'outline': ''});
+        $form.find('.rsvpkit-event-card').removeClass('selected').attr('aria-checked', 'false');
+        $form.find('.rsvpkit-event-card-input').prop('checked', false);
+        $form.find('.rsvpkit-event-error').hide();
+        $form.find('.rsvpkit-event-cards-grid').css({
+            'border': '',
+            'border-radius': '',
+            'padding': ''
+        });
+
+        // Reset Quantity Stepper
+        var $stepper = $form.find('.rsvpkit-stepper');
+        if ($stepper.length) {
+            $stepper.find('.rsvpkit-stepper-input').val(1);
+            $stepper.find('.rsvpkit-stepper-btn--minus').prop('disabled', true);
+            var maxVal = parseInt($stepper.attr('data-max') || 5, 10);
+            $stepper.find('.rsvpkit-stepper-btn--plus').prop('disabled', maxVal <= 1);
+        }
+
+        // Fix #1 (v1.4.0): Reset Sticker Picker state setelah form sukses di-submit
+        // resetForm() dipanggil pada mode pesan sukses (bukan confirmation card).
+        // Tanpa ini, sticker lama tetap terpilih diam-diam saat user submit berikutnya.
+        var $stickerContainer = $form.closest('.rsvpkit-widget').find('.rsvpkit-sticker-picker-container');
+        if ($stickerContainer.length) {
+            $stickerContainer.find('.rsvpkit-selected-sticker-input').val('');
+            $stickerContainer.find('.rsvpkit-sticker-preview-wrapper').hide();
+            $stickerContainer.find('.rsvpkit-sticker-toggle-btn').show().removeClass('active');
+            $stickerContainer.find('.rsvpkit-sticker-panel-wrapper').slideUp(0);
+            // Restore required state message field ke kondisi semula
+            var $msgField = $form.find('textarea[name="message"]');
+            if ($msgField.length && $msgField.attr('data-orig-required') === 'yes') {
+                $msgField.prop('required', true);
+            }
+        }
+
+        // Sync UI with reset state
+        $form.find('select[name="attendance_status"], input[name="attendance_status"]').trigger('change');
+    }
+
+    /**
+     * Response Feed: initialization
+     */
+    function initResponseFeed($feed) {
+        // Cleanup: clear any previous polling interval and event handlers for re-initialization
+        var prevPollId = $feed.data('rsvpkit-poll-id');
+        if (prevPollId) {
+            clearInterval(prevPollId);
+            $feed.removeData('rsvpkit-poll-id');
+        }
+        $feed.off('rsvpkit:refresh_feed');
+
+        // Post ID resolution: prefer explicit data-post-id, else decide using flags
+        let postId = parseInt($feed.data('post-id'), 10);
+        if (!postId || isNaN(postId)) {
+            const useCurrent = String($feed.data('use-current') || '').toLowerCase();
+            const targetPostId = parseInt($feed.data('target-post-id'), 10);
+            const defaultPostId = parseInt($feed.data('post-id-default'), 10);
+            if (useCurrent === 'yes') {
+                postId = defaultPostId || targetPostId || 0;
+            } else {
+                postId = targetPostId || defaultPostId || 0;
+            }
+        }
+        const perPage = parseInt($feed.attr('data-per-page'), 10) || 10;
+        const mode = ($feed.attr('data-mode') || 'load_more');
+        const sortOrder = String($feed.attr('data-sort-order') || 'DESC');
+        const showBadge = ($feed.data('show-badge') === 'yes');
+        const badgeType = String($feed.data('badge-type') || 'text');
+        const badgeIconView = String($feed.data('badge-icon-view') || 'default');
+        const badgeIconAttending = String($feed.data('badge-icon-attending') || 'fas fa-check');
+        const badgeIconNotAttending = String($feed.data('badge-icon-not-attending') || 'fas fa-times');
+        const showDateTime = ($feed.data('show-datetime') === 'yes');
+        const avatarType = String($feed.data('avatar-type') || 'initials').toLowerCase();
+        const avatarUrl = String($feed.data('avatar-url') || '');
+
+        const $list = $feed.find('.rsvpkit-feed-list');
+        const $loadMore = $feed.find('.rsvpkit-feed-load-more');
+        const $pagination = $feed.find('.rsvpkit-feed-pagination');
+        const $prev = $feed.find('.rsvpkit-feed-prev');
+        const $next = $feed.find('.rsvpkit-feed-next');
+        const $pageInfo = $feed.find('.rsvpkit-feed-page-info');
+
+        // i18n labels (with data-* overrides)
+        const labelAttending = String($feed.data('label-attending') || (rsvpkit_ajax && rsvpkit_ajax.strings && rsvpkit_ajax.strings.status_attending) || 'Attendance');
+        const labelNotAttendance = String($feed.data('label-not-attendance') || (rsvpkit_ajax && rsvpkit_ajax.strings && rsvpkit_ajax.strings.status_not_attending) || 'Not Attendance');
+        const labelPrev = String($feed.data('label-prev') || 'Prev');
+        const labelNext = String($feed.data('label-next') || 'Next');
+        const labelLoadMore = String($feed.data('label-load-more') || 'Load More');
+
+        const state = {
+            page: 1,
+            perPage: perPage,
+            total: 0,
+            loading: false
+        };
+
+        function apiFetch(page) {
+            const params = {
+                action: rsvpkit_ajax.responses.action,
+                nonce: rsvpkit_ajax.responses.nonce,
+                post_id: postId,
+                page: page,
+                per_page: state.perPage,
+                sort_order: sortOrder
+            };
+            return $.get(rsvpkit_ajax.ajax_url, params)
+                .then(function (resp) {
+                    const data = (typeof resp === 'string') ? JSON.parse(resp) : resp;
+                    if (!data.success) throw new Error('Failed to load responses');
+                    return data;
+                });
+        }
+
+        function renderItem(item) {
+            function isValidImageUrl(url) {
+                if (!url) return false;
+                const s = String(url).trim();
+                if (!/^https?:\/\//i.test(s) && !s.startsWith('/') && !s.startsWith('./') && !s.startsWith('../')) {
+                    return false;
+                }
+                return /\.(jpg|jpeg|png|webp)(\?.*)?$/i.test(s);
+            }
+            function computeInitials(name) {
+                const safe = (name || '').trim();
+                if (!safe) return 'NA';
+                const words = safe.split(/\s+/).filter(Boolean);
+                if (words.length <= 1) {
+                    return words[0].slice(0, 2).toUpperCase();
+                }
+                // Multi-kata (>1): ambil 1 huruf pertama dari 2 kata awal saja
+                const first = (words[0] || '').slice(0, 1);
+                const second = (words[1] || '').slice(0, 1);
+                return (first + second).toUpperCase();
+            }
+            const initials = computeInitials(item.guest_name);
+            const initialsClass = initials.length > 4 ? 'extra-long-initials' : (initials.length > 2 ? 'long-initials' : '');
+            const statusText = (item.attendance_status === 'attending' ? labelAttending : labelNotAttendance);
+            let badgeHtml = '';
+            if (showBadge) {
+                if (badgeType === 'icon') {
+                    const iconClass = (item.attendance_status === 'attending') ? badgeIconAttending : badgeIconNotAttending;
+                    const statusClass = (item.attendance_status === 'attending') ? 'attending' : 'not-attending';
+                    const viewClass = (badgeIconView !== 'default') ? ' rsvpkit-view-' + badgeIconView : '';
+                    badgeHtml = '<span class="rsvpkit-badge-icon ' + statusClass + viewClass + '"><i class="' + escapeHtml(iconClass) + '"></i></span>';
+                } else {
+                    badgeHtml = '<span class="rsvpkit-badge ' + (item.attendance_status === 'attending' ? 'attending' : 'not-attending') + '">' + escapeHtml(statusText) + '</span>';
+                }
+            }
+            const dateObj = new Date(item.created_at_iso || item.created_at);
+            const locale = (window.rsvpkit_ajax && rsvpkit_ajax.locale) ? String(rsvpkit_ajax.locale).toLowerCase() : 'en';
+            let dateText = '';
+            if (showDateTime) {
+                try {
+                    if (locale === 'id') {
+                        // "17 Februari pukul 17.00"
+                        const datePart = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long' }).format(dateObj);
+                        const timePart = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).format(dateObj);
+                        dateText = datePart + ' pukul ' + timePart.replace(':', '.');
+                    } else {
+                        // "February 17 at 5:00 PM"
+                        const datePart = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(dateObj);
+                        const timePart = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(dateObj);
+                        dateText = datePart + ' at ' + timePart;
+                    }
+                } catch (e) {
+                    // Fallback if Intl fails or date is invalid
+                    dateText = item.created_at;
+                }
+            }
+            const avatarHtml = (avatarType === 'image' && isValidImageUrl(avatarUrl))
+                ? ('<div class="rsvpkit-avatar">'
+                    + '<img class="rsvpkit-avatar-img" src="' + escapeHtml(avatarUrl) + '" alt="Avatar" loading="lazy"'
+                    + ' data-initials="' + escapeHtml(initials) + '" data-initials-class="' + escapeHtml(initialsClass) + '" />'
+                    + '</div>')
+                : ('<div class="rsvpkit-avatar ' + initialsClass + '">' + escapeHtml(initials) + '</div>');
+            return (
+                '<div class="rsvpkit-feed-item">'
+                + '<div class="rsvpkit-feed-col-left">'
+                + avatarHtml
+                + '</div>'
+                + '<div class="rsvpkit-feed-col-right">'
+                + '<div class="rsvpkit-feed-header">'
+                + '<strong class="rsvpkit-feed-name">' + escapeHtml(item.guest_name) + '</strong>'
+                + (badgeHtml ? ' ' + badgeHtml : '')
+                + '</div>'
+                + (showDateTime && dateText ? '<div class="rsvpkit-feed-time">' + escapeHtml(dateText) + '</div>' : '')
+                + '<div class="rsvpkit-feed-message">' + safeMessageHTML(item.message || '') + '</div>'
+                + (item.sticker && item.sticker.url ? '<div class="rsvpkit-feed-sticker-wrapper"><img class="rsvpkit-feed-sticker-img" src="' + escapeHtml(item.sticker.url) + '" alt="' + escapeHtml(item.sticker.name || 'Sticker') + '" loading="lazy"></div>' : '')
+                + '</div>'
+                + '</div>'
+            );
+        }
+
+        function renderList(items, replace) {
+            const html = items.map(renderItem).join('');
+            if (replace) {
+                $list.html(html);
+            } else {
+                $list.append(html);
+            }
+            // Attach error fallback for avatar images: replace with initials on failure
+            $list.find('.rsvpkit-avatar-img').off('error.rsvpkit').on('error.rsvpkit', function () {
+                const $img = $(this);
+                const initials = String($img.data('initials') || 'NA');
+                const cls = String($img.data('initials-class') || '');
+                const $wrap = $img.closest('.rsvpkit-avatar');
+                $wrap.empty().text(initials).addClass(cls);
+            });
+        }
+
+        function updateControls() {
+            if (mode === 'load_more') {
+                $pagination.hide();
+                $loadMore.show();
+                const totalPages = Math.ceil(state.total / state.perPage);
+                if (state.page >= totalPages) {
+                    $loadMore.hide();
+                } else {
+                    $loadMore.show();
+                }
+            } else {
+                $loadMore.hide();
+                const realTotalPages = Math.ceil(state.total / state.perPage);
+                if (realTotalPages <= 1) {
+                    $pagination.hide();
+                } else {
+                    $pagination.show();
+                }
+                const totalPages = Math.max(1, realTotalPages);
+                $prev.prop('disabled', state.page <= 1);
+                $next.prop('disabled', state.page >= totalPages);
+                // Hide edge buttons when not applicable for cleaner UI
+                $prev.toggle(state.page > 1);
+                $next.toggle(state.page < totalPages);
+                $pageInfo.text('');
+                $pageInfo.hide();
+
+                // Build/refresh page numbers
+                let $numbers = $pagination.find('.rsvpkit-feed-page-numbers');
+                if (!$numbers.length) {
+                    $numbers = $('<span class="rsvpkit-feed-page-numbers"></span>');
+                    // Place before pageInfo for better UX
+                    $numbers.insertBefore($pageInfo);
+                }
+                $numbers.empty();
+                // Compute 3-number window
+                const range = (function computeWindow(page, total) {
+                    const t = Math.max(1, total);
+                    if (t <= 3) return { start: 1, end: t };
+                    if (page <= 2) return { start: 1, end: 3 };
+                    if (page >= t - 1) return { start: t - 2, end: t };
+                    return { start: page - 1, end: page + 1 };
+                })(state.page, totalPages);
+                for (let p = range.start; p <= range.end; p++) {
+                    const $btn = $('<button type="button" class="rsvpkit-page-number" aria-label="Page ' + p + '"></button>').text(p).attr('data-page', p);
+                    if (p === state.page) { $btn.addClass('active').attr('aria-current', 'page'); }
+                    $numbers.append($btn);
+                }
+            }
+        }
+
+        function initialLoad() {
+            state.loading = true;
+            
+            // Bypass AJAX if initial data is embedded (SSR from widget template)
+            const initialData = $feed.attr('data-initial-feed');
+            if (initialData) {
+                try {
+                    const parsedData = JSON.parse(initialData);
+                    if (parsedData && parsedData.success) {
+                        // Remove attribute to free up memory and prevent reuse
+                        $feed.removeAttr('data-initial-feed');
+                        
+                        // Process the data immediately without AJAX
+                        state.page = parsedData.pagination.current_page;
+                        state.perPage = parsedData.pagination.per_page;
+                        state.total = parsedData.pagination.total_responses;
+                        renderList(parsedData.responses, true);
+                        try {
+                            const $widget = $feed.closest('.rsvpkit-widget');
+                            const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                            if ($statsGrid.length && parsedData.statistics) {
+                                applyStatisticsToGrid($statsGrid, parsedData.statistics);
+                            }
+                        } catch (err) {}
+                        updateControls();
+                        state.loading = false;
+                        return; // Exit here, do not perform AJAX
+                    }
+                } catch (e) {
+                    if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: failed to parse initial feed data', e);
+                }
+            }
+            
+            apiFetch(1).then(function (data) {
+                state.page = data.pagination.current_page;
+                state.perPage = data.pagination.per_page;
+                state.total = data.pagination.total_responses;
+                renderList(data.responses, true);
+                // Apply statistics to the grid in the same widget
+                try {
+                    const $widget = $feed.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    if ($statsGrid.length && data.statistics) {
+                        applyStatisticsToGrid($statsGrid, data.statistics);
+                    }
+                } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (initial) failed', err); }
+                updateControls();
+            }).catch(function (err) {
+                if (window.RSVPKIT_DEBUG) console.error('RSVPKit feed error:', err);
+            }).always(function () {
+                state.loading = false;
+            });
+        }
+
+        // Initialize navigation labels on UI
+        $loadMore.text(labelLoadMore);
+        $prev.html('&laquo; ' + escapeHtml(labelPrev));
+        $next.html(escapeHtml(labelNext) + ' &raquo;');
+
+        // Events
+        $loadMore.on('click', function () {
+            if (state.loading) return;
+            const totalPages = Math.ceil(state.total / state.perPage);
+            if (state.page >= totalPages) return;
+            state.loading = true;
+            apiFetch(state.page + 1).then(function (data) {
+                state.page = data.pagination.current_page;
+                state.total = data.pagination.total_responses;
+                renderList(data.responses, false);
+                // Apply stats alongside load-more
+                try {
+                    const $widget = $feed.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    if ($statsGrid.length && data.statistics) {
+                        applyStatisticsToGrid($statsGrid, data.statistics);
+                    }
+                } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (load more) failed', err); }
+                updateControls();
+            }).catch(function (err) {
+                if (window.RSVPKIT_DEBUG) console.error('RSVPKit feed load more error:', err);
+            }).always(function () { state.loading = false; });
+        });
+
+        $prev.on('click', function () {
+            if (state.loading) return;
+            if (state.page <= 1) return;
+            state.loading = true;
+            apiFetch(state.page - 1).then(function (data) {
+                state.page = data.pagination.current_page;
+                state.total = data.pagination.total_responses;
+                renderList(data.responses, true);
+                // Apply stats on prev navigation
+                try {
+                    const $widget = $feed.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    if ($statsGrid.length && data.statistics) {
+                        applyStatisticsToGrid($statsGrid, data.statistics);
+                    }
+                } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (prev) failed', err); }
+                updateControls();
+            }).always(function () { state.loading = false; });
+        });
+        $next.on('click', function () {
+            if (state.loading) return;
+            const totalPages = Math.ceil(state.total / state.perPage);
+            if (state.page >= totalPages) return;
+            state.loading = true;
+            apiFetch(state.page + 1).then(function (data) {
+                state.page = data.pagination.current_page;
+                state.total = data.pagination.total_responses;
+                renderList(data.responses, true);
+                // Apply stats on next navigation
+                try {
+                    const $widget = $feed.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    if ($statsGrid.length && data.statistics) {
+                        applyStatisticsToGrid($statsGrid, data.statistics);
+                    }
+                } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (next) failed', err); }
+                updateControls();
+            }).always(function () { state.loading = false; });
+        });
+
+        // Click on page number buttons
+        $pagination.on('click', '.rsvpkit-page-number', function () {
+            if (state.loading) return;
+            const targetPage = parseInt($(this).data('page'), 10);
+            if (!targetPage || targetPage === state.page) return;
+            const totalPages = Math.ceil(state.total / state.perPage);
+            if (targetPage < 1 || targetPage > totalPages) return;
+            state.loading = true;
+            apiFetch(targetPage).then(function (data) {
+                state.page = data.pagination.current_page;
+                state.total = data.pagination.total_responses;
+                renderList(data.responses, true);
+                // Apply stats on direct page jump
+                try {
+                    const $widget = $feed.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    if ($statsGrid.length && data.statistics) {
+                        applyStatisticsToGrid($statsGrid, data.statistics);
+                    }
+                } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (page jump) failed', err); }
+                updateControls();
+            }).always(function () { state.loading = false; });
+        });
+
+        // Polling for new responses (refresh first page)
+        if (rsvpkit_ajax.responses && rsvpkit_ajax.responses.poll_interval_ms) {
+            var pollId = setInterval(function () {
+                apiFetch(1).then(function (data) {
+                    // If we are on page 1, replace list; else do nothing
+                    if (state.page === 1) {
+                        state.total = data.pagination.total_responses;
+                        renderList(data.responses, true);
+                        // Apply stats on polling refresh
+                        try {
+                            const $widget = $feed.closest('.rsvpkit-widget');
+                            const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                            if ($statsGrid.length && data.statistics) {
+                                applyStatisticsToGrid($statsGrid, data.statistics);
+                            }
+                        } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (polling) failed', err); }
+                        updateControls();
+                    }
+                });
+            }, parseInt(rsvpkit_ajax.responses.poll_interval_ms, 10));
+            $feed.data('rsvpkit-poll-id', pollId);
+        }
+
+        // Listen for immediate refresh trigger (from form submit in same widget)
+        $feed.on('rsvpkit:refresh_feed', function () {
+            if (state.loading) return;
+            state.loading = true;
+            apiFetch(1).then(function (data) {
+                state.page = 1;
+                state.total = data.pagination.total_responses;
+                renderList(data.responses, true);
+                try {
+                    const $widget = $feed.closest('.rsvpkit-widget');
+                    const $statsGrid = $widget.find('.rsvpkit-stats-grid');
+                    if ($statsGrid.length && data.statistics) {
+                        applyStatisticsToGrid($statsGrid, data.statistics);
+                    }
+                } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply stats (immediate refresh) failed', err); }
+                updateControls();
+            }).always(function () { state.loading = false; });
+        });
+
+        // Listen for global submission event (to also refresh this feed)
+        // Fix #4 (v1.4.0): guard postId=0 — jika feed postId tidak valid (0),
+        // hanya refresh jika detail.post_id juga 0 atau tidak ada (broadcast umum).
+        // Sebelumnya: postId=0 membuat kondisi short-circuit ke false → selalu refresh.
+        $(document).on('rsvpkit:response_submitted', function (e, detail) {
+            if (postId > 0 && detail && detail.post_id > 0 && detail.post_id !== postId) return;
+            $feed.trigger('rsvpkit:refresh_feed');
+        });
+
+        // Kick off initial load
+        // If mode is pagination, hide initially until updateControls determines if it's needed
+        if (mode === 'pagination') {
+            $pagination.hide();
+            $loadMore.hide();
+        }
+        initialLoad();
+    }
+
+    // Helper: basic HTML escape
+    function escapeHtml(str) {
+        if (str == null) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+    // Helper: render safe message with emoji entities
+    function safeMessageHTML(str) {
+        if (str == null) return '';
+        let s = String(str);
+        // Normalize broken entities: &xNNNN; -> &#xNNNN;
+        s = s.replace(/&x([0-9A-Fa-f]+);/g, '&#x$1;');
+        // Escape angle brackets to prevent HTML injection; keep & so emoji entities stay intact
+        s = s.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        // Convert newlines to <br>
+        s = s.replace(/\r?\n/g, '<br>');
+        return s;
+    }
+
+    // Helper: apply statistics numbers to the grid within a widget
+    function applyStatisticsToGrid($statsGrid, stats) {
+        if (!$statsGrid || !$statsGrid.length || !stats) return;
+        const map = {
+            total_responses: stats.total_responses || 0,
+            attending_count: stats.attending_count || 0,
+            not_attending_count: stats.not_attending_count || 0,
+            total_guests: stats.total_guests || 0
+        };
+        try {
+            Object.keys(map).forEach(function (key) {
+                $statsGrid.find('.rsvpkit-stat-number[data-stat-key="' + key + '"]').text(map[key]);
+            });
+        } catch (err) { if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: apply statistics failed', err); }
+    }
+
+    /**
+     * RSVPKit Dashboard functionality
+     */
+    window.RSVPKitDashboard = {
+
+        /**
+         * Load responses for dashboard
+         */
+        loadResponses: function (postId, page, filters) {
+            page = page || 1;
+            filters = filters || {};
+
+            const data = {
+                action: 'rsvpkit_get_responses',
+                nonce: rsvpkit_ajax.nonce,
+                post_id: postId,
+                page: page,
+                per_page: 20,
+                ...filters
+            };
+
+            return $.get(rsvpkit_ajax.ajax_url, data);
+        },
+
+        /**
+         * Delete response by token
+         */
+        deleteResponse: function (token) {
+            if (!confirm('Apakah Anda yakin ingin menghapus ucapan ini?')) {
+                return Promise.reject('Cancelled');
+            }
+
+            const data = {
+                action: 'rsvpkit_delete_response',
+                nonce: wp.ajax.settings.nonce,
+                token: token
+            };
+
+            return $.post(rsvpkit_ajax.ajax_url, data);
+        },
+
+        /**
+         * Format date for display
+         */
+        formatDate: function (dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('id-ID', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        },
+
+        /**
+         * Get attendance status text
+         */
+        getAttendanceText: function (status) {
+            if (typeof rsvpkit_ajax !== 'undefined' && rsvpkit_ajax.strings) {
+                return status === 'attending' ? rsvpkit_ajax.strings.status_attending : rsvpkit_ajax.strings.status_not_attending;
+            }
+            return status === 'attending' ? 'Hadir' : 'Tidak Hadir';
+        },
+
+        /**
+         * Get attendance status class
+         */
+        getAttendanceClass: function (status) {
+            return status === 'attending' ? 'attending' : 'not-attending';
+        }
+    };
+
+    /**
+     * Refresh stats grid numbers using the dedicated stats endpoint.
+     * Uses rsvpkit_get_stats which only returns aggregate statistics
+     * (no personal guest data), so it doesn't need a dashboard_token.
+     */
+    function refreshRSVPStats($statsGrid, postId) {
+        if (!$statsGrid || !$statsGrid.length || !postId) return;
+        const data = {
+            action: (rsvpkit_ajax && rsvpkit_ajax.stats && rsvpkit_ajax.stats.action) ? rsvpkit_ajax.stats.action : 'rsvpkit_get_stats',
+            nonce: (rsvpkit_ajax && rsvpkit_ajax.stats && rsvpkit_ajax.stats.nonce) ? rsvpkit_ajax.stats.nonce : rsvpkit_ajax.nonce,
+            post_id: postId
+        };
+        $.get(rsvpkit_ajax.ajax_url, data).done(function (resp) {
+            try {
+                const payload = typeof resp === 'string' ? JSON.parse(resp) : resp;
+                if (!payload || !payload.success || !payload.statistics) return;
+                applyStatisticsToGrid($statsGrid, payload.statistics);
+            } catch (e) {
+                if (window.RSVPKIT_DEBUG) console.warn('RSVPKit: invalid stats refresh payload', e);
+            }
+        });
+    }
+
+    // Bridge lama berbasis postMessage dihapus. Reaktivitas kini ditangani oleh
+    // WdpRsvpKitStatsHandler melalui hook 'frontend/element_ready'.
+
+})(jQuery);
